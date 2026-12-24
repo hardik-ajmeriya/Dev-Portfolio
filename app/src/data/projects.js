@@ -33,10 +33,17 @@
  *
  *           Before adding files, run them through:
  *               python scripts/optimise-images.py
- *           A raw 2 MB PNG screenshot becomes a ~70 KB webp. Four projects
+ *           A raw 2 MB PNG screenshot becomes a ~70 KB webp, plus 768, 320 and
+ *           160px copies the page uses on phones and in thumbnails (list
+ *           only the main file here — the copies are found automatically). Four projects
  *           with four raw PNGs each would put 30 MB back into the deploy —
  *           which is exactly how this repo ended up shipping 29 MB of unused
  *           images once before.
+ *
+ * featured: true  -> shown large at the top of the Work section (keep it to 3).
+ *           false -> listed in the compact "More projects" index below,
+ *                    with a hover preview on desktop and tap-to-open on mobile.
+ * category: 'Websites' | 'Full-stack' | 'DevOps' (drives the index filter tabs)
  *
  * presentation:
  *   true  -> the image is already a finished mockup (it has its own
@@ -48,7 +55,94 @@
 
 export const projects = [
   {
+    id: 'parda-studio',
+    featured: true,
+    category: 'Full-stack',
+    title: 'Parda Studio — Made-to-Measure Curtains with an AI Stylist',
+    description:
+      'A complete system for a made-to-measure curtain business. Customers pick real fabrics, enter their window size and see a line-by-line quote (fabric, stitching, lining, track, fitting) in seconds, and an AI stylist suggests three fabrics for their room in English, Gujarati or Hindi. Behind it, an admin for the shop: leads with an AI summary and suggested reply, a quote builder that turns measured sizes into the final price and PDF, and an order board from advance to fitted. A portfolio demo with sample data.',
+    images: [
+      { src: '/images/parda-studio.webp', caption: 'Home with instant price' },
+      { src: '/images/parda-studio-design.webp', caption: 'Design and quote studio' },
+      { src: '/images/parda-studio-fabrics.webp', caption: 'Fabric shop with filters' },
+      { src: '/images/parda-studio-fabric.webp', caption: 'Fabric page in three languages' },
+      { src: '/images/parda-studio-quote.webp', caption: 'Line-by-line quotation' },
+      { src: '/images/parda-studio-leads.webp', caption: 'Admin leads with AI summary' },
+      { src: '/images/parda-studio-quote-builder.webp', caption: 'Quote builder after measuring' },
+      { src: '/images/parda-studio-orders.webp', caption: 'Order board and weekly insights' },
+      { src: '/images/parda-studio-mobile.webp', caption: 'Mobile website' },
+      { src: '/images/parda-studio-mobile-admin.webp', caption: 'Mobile admin' },
+    ],
+    browser: 'parda-studio.vercel.app',
+    tech: ['React', 'TypeScript', 'Node.js', 'Express', 'MongoDB', 'Claude API', 'PDFKit'],
+    githubUrl: 'https://github.com/hardik-ajmeriya/parda-studio',
+    liveUrl: 'https://parda-studio.vercel.app/',
+    status: 'Completed',
+  },
+  {
+    id: 'forgeline-os',
+    featured: true,
+    category: 'Full-stack',
+    title: 'ForgeLine OS — Smart Factory Floor for Auto-Part Makers',
+    description:
+      'A live 3D and 2D digital twin of a forging and machining plant, built for the auto-component units of Rajkot that still run on paper registers and WhatsApp. Machine status and OEE update in real time, QR job cards move each batch through the stages, a Pareto chart shows which defects cause most rejects, and one tap switches the app to Gujarati. The demo runs a simulated 23-machine plant.',
+    images: [
+      { src: '/images/forgeline-os.webp', caption: 'Live 3D factory floor' },
+      { src: '/images/forgeline-os-machine.webp', caption: 'Machine detail and OEE' },
+      { src: '/images/forgeline-os-map.webp', caption: '2D map coloured by OEE' },
+      { src: '/images/forgeline-os-jobs.webp', caption: 'Job cards by stage' },
+      { src: '/images/forgeline-os-qr.webp', caption: 'Printable QR job card' },
+      { src: '/images/forgeline-os-quality.webp', caption: 'Quality Pareto' },
+      { src: '/images/forgeline-os-mobile.webp', caption: 'Mobile view in Gujarati' },
+    ],
+    browser: 'forgeline-os.vercel.app',
+    tech: ['React', 'Three.js (R3F)', 'Socket.io', 'Node.js', 'Express', 'MongoDB', 'Docker'],
+    githubUrl: '',
+    liveUrl: 'https://forgeline-os.vercel.app/',
+    status: 'Completed',
+  },
+  {
+    id: 'northfold',
+    featured: false,
+    category: 'Websites',
+    title: 'Northfold — Architecture Studio Website',
+    description:
+      'A website for an architecture practice where every house is drawn before it is built: as you scroll, a line drawing draws itself, gains dimensions, and is revealed as the finished photograph. Includes a drag-to-compare retrofit with revision clouds and an interactive materials schedule.',
+    images: [
+      { src: '/images/northfold.webp', caption: 'Drawing turns into the house on scroll' },
+      { src: '/images/northfold-sheet.webp', caption: 'Project sheet with dimensions' },
+      { src: '/images/northfold-retrofit.webp', caption: 'Existing / proposed slider' },
+      { src: '/images/northfold-materials.webp', caption: 'Materials schedule' },
+    ],
+    browser: 'northfold.studio',
+    tech: ['Next.js', 'TypeScript', 'Tailwind CSS', 'Framer Motion', 'SVG animation', 'Lenis'],
+    githubUrl: 'https://github.com/hardik-ajmeriya/northfold',
+    liveUrl: 'https://northfold-sable.vercel.app/',
+    status: 'Completed',
+  },
+  {
+    id: 'varakh',
+    featured: true,
+    category: 'Websites',
+    title: 'VARAKH — Indian Sweets Brand Landing Page',
+    description:
+      'A product landing page for an original Indian sweets brand. The hero swaps four sweets, each with its own colour palette, by click, auto-play or scroll; one toggle switches the whole page, prices included, between English and Gujarati; and a pinned gift box opens and fills itself compartment by compartment as you scroll.',
+    images: [
+      { src: '/images/varakh.webp', caption: 'Hero and product switcher' },
+      { src: '/images/varakh-gujarati.webp', caption: 'One-click Gujarati' },
+      { src: '/images/varakh-gift-box.webp', caption: 'Gift box that fills on scroll' },
+      { src: '/images/varakh-process.webp', caption: 'How it is made timeline' },
+    ],
+    browser: 'varakh.in',
+    tech: ['Next.js', 'TypeScript', 'Tailwind CSS', 'Framer Motion', 'Lenis', 'i18n (EN / GU)'],
+    githubUrl: 'https://github.com/hardik-ajmeriya/varakh',
+    liveUrl: 'https://varakh.vercel.app/',
+    status: 'Completed',
+  },
+  {
     id: 'aurora-fitness',
+    featured: false,
+    category: 'Full-stack',
     title: 'Aurora — Strength & Movement Studio',
     description:
       'Booking platform for a Bengaluru training studio. A live class schedule enforces per-session capacity, members sign up and authenticate over JWT, and coach profiles and tiered membership plans are all served from the API.',
@@ -61,6 +155,8 @@ export const projects = [
   },
   {
     id: 'ember-and-oak',
+    featured: false,
+    category: 'Full-stack',
     title: 'Ember & Oak — Restaurant Reservations',
     description:
       'Table reservations for a thirty-eight cover restaurant. A server-side availability engine resolves every sitting against a fixed timezone and real capacity, so a booking made from any machine lands on the slot the kitchen expects.',
@@ -73,6 +169,8 @@ export const projects = [
   },
   {
     id: 'vantage-estates',
+    featured: false,
+    category: 'Full-stack',
     title: 'Vantage Estates — Prime Mumbai Property',
     description:
       'Property portal for a Mumbai agency. Listings across seven PIN codes are filtered and full-text searched in MongoDB, alongside area guides, agent profiles and a valuation-request flow that reaches the office as a qualified enquiry.',
@@ -85,6 +183,8 @@ export const projects = [
   },
   {
     id: 'neuralis-ai',
+    featured: false,
+    category: 'Full-stack',
     title: 'Neuralis — Metered AI Inference Platform',
     description:
       'An inference API sold by the request. SHA-256 hashed keys, per-project budgets enforced before spend rather than after, a bearer-auth public endpoint, and a dashboard reporting requests, p95 latency, error rate and margin.',
@@ -97,6 +197,8 @@ export const projects = [
   },
   {
     id: 'shree-clay-art',
+    featured: false,
+    category: 'Full-stack',
     title: 'Shree Clay Art — Handmade Pottery Store',
     description:
       'A storefront built for a working Rajkot pottery and its real customers: a bilingual English and Gujarati catalogue, cart and checkout, WhatsApp and cash-on-delivery ordering, and delivery rules that match how the workshop actually ships.',
@@ -109,6 +211,8 @@ export const projects = [
   },
   {
     id: 'cureneed',
+    featured: false,
+    category: 'Full-stack',
     title: 'CureNeed — Medicine E-commerce Platform',
     description:
       'A structured medicine management and storefront system with automated categorisation and real-time backend synchronisation, integrated into a wider medical platform.',
@@ -122,6 +226,8 @@ export const projects = [
   },
   {
     id: 'dcpvas',
+    featured: false,
+    category: 'DevOps',
     title: 'DCPVAS — CI/CD Visualiser with AI Failure Analysis',
     description:
       'Real-time visualisation of Jenkins pipeline runs with AI-assisted failure analysis. Streams build stages over SSE, processes logs deterministically and generates structured failure insights.',
@@ -134,6 +240,8 @@ export const projects = [
   },
   {
     id: 'devops-pipeline',
+    featured: false,
+    category: 'DevOps',
     title: 'Cloud-Native DevOps Pipeline on AWS',
     description:
       'End-to-end delivery pipeline: Terraform-provisioned EKS, GitOps deployment through Argo CD, automated builds in GitHub Actions, and OpenTelemetry-based monitoring.',
@@ -146,6 +254,8 @@ export const projects = [
   },
   {
     id: 'k8s-monitoring',
+    featured: false,
+    category: 'DevOps',
     title: 'Kubernetes Monitoring — Prometheus & Grafana',
     description:
       'Cluster observability stack collecting and visualising pod health, CPU and memory usage, and service performance through Grafana dashboards.',
@@ -159,7 +269,7 @@ export const projects = [
 ];
 
 export const stats = [
-  { value: 9, suffix: '', label: 'Projects built end-to-end' },
+  { value: 13, suffix: '', label: 'Projects built end-to-end' },
   { value: 18, suffix: '+', label: 'CI/CD pipelines configured' },
   { value: 20, suffix: '+', label: 'Tools & services used' },
   { value: null, display: '<24h', label: 'Typical reply time' },

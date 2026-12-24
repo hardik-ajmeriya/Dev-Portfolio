@@ -96,3 +96,19 @@ coverage/
 # of source asset that must survive a fresh clone — regenerating the favicon
 # set from the original artwork is impossible if the artwork is untracked.
 assets-original/
+
+# Marketplace thumbnails — generated from app/public/images by
+# scripts/make-thumbnails.py. Regenerate rather than commit.
+thumbnails/
+
+# Raw screenshots in, framed portfolio images out. Both regenerable.
+captures/*
+!captures/README.txt
+site-shots/
+
+# Archives made for staging or backup. app-src.tgz once bundled .dev.vars
+# (local secrets), so keep every archive out of git.
+*.tgz
+
+# Local backups and test copies from the flow-line redesign (not for the repo)
+design/backup-before-flowline/

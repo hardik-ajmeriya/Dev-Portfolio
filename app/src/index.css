@@ -10,11 +10,14 @@
  * Only the weights actually used are imported. Bricolage 400 and JetBrains
  * Mono 500 were dropped because nothing referenced them.
  */
-@import '@fontsource/bricolage-grotesque/latin-600.css';
-@import '@fontsource/bricolage-grotesque/latin-800.css';
-@import '@fontsource/inter/latin-400.css';
-@import '@fontsource/inter/latin-500.css';
-@import '@fontsource/inter/latin-600.css';
+@import '@fontsource/poppins/latin-300.css';
+@import '@fontsource/poppins/latin-500.css';
+@import '@fontsource/poppins/latin-600.css';
+@import '@fontsource/poppins/latin-700.css';
+@import '@fontsource/heebo/latin-400.css';
+@import '@fontsource/heebo/latin-500.css';
+@import '@fontsource/heebo/latin-700.css';
+@import '@fontsource/caveat/latin-500.css';
 @import '@fontsource/jetbrains-mono/latin-400.css';
 
 @tailwind base;
@@ -40,7 +43,7 @@
     inset: 0;
     pointer-events: none;
     z-index: 60;
-    opacity: 0.035;
+    opacity: 0;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='4'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E");
   }
 
@@ -73,24 +76,21 @@
 /* ---------------------------------------------------------------------------
    No-JavaScript fallback.
 
-   Scroll reveal (.rv) and the hero headline both start hidden and are shown
-   by JavaScript. That is fine when JS runs, but it meant a visitor whose
-   script failed — or blocked it — got a page that was present in the DOM and
-   completely invisible on screen. The prerendered HTML made this worse rather
-   than better: the content was all there, just at opacity 0.
+   Scroll reveal (.rv) starts hidden and is shown by JavaScript. That is fine
+   when JS runs, but it meant a visitor whose script failed — or blocked it —
+   got a page that was present in the DOM and completely invisible on screen.
+   The prerendered HTML made this worse rather than better: the content was
+   all there, just at opacity 0.
+
+   The hero used to be on this list too. It no longer needs JavaScript at all:
+   its entrance is a CSS animation (.hero-line / .hero-fade below), which runs
+   with scripting off just as it does with it on.
 
    `scripting: none` covers browsers with JS disabled; the <noscript> block is
    the fallback for engines that do not support the media query yet.
    --------------------------------------------------------------------------- */
 @media (scripting: none) {
   .rv {
-    opacity: 1 !important;
-    transform: none !important;
-  }
-  .hero-line {
-    transform: none !important;
-  }
-  .hero-fade {
     opacity: 1 !important;
     transform: none !important;
   }
@@ -116,7 +116,7 @@
   }
 
   .display {
-    @apply font-display font-extrabold tracking-[-0.04em] leading-[0.94];
+    @apply font-display font-bold tracking-[-0.03em] leading-[0.98];
   }
 
   /* The hero headline. The clamp minimum used to be 3.2rem, which is wider
@@ -126,6 +126,49 @@
    * vw term takes over almost immediately above that. */
   .hero-title {
     @apply display text-[clamp(2.35rem,10.5vw,11rem)];
+  }
+
+  /* The hero's entrance. Pure CSS so it starts at first paint instead of
+   * after hydration — see Hero.jsx for the LCP this was costing.
+   * --i staggers headline lines, --d delays a block, --y is the rise. */
+  .hero-line {
+    animation: heroLine 1.05s cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: calc(var(--i, 0) * 90ms);
+  }
+  .hero-fade {
+    animation: heroFade 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: var(--d, 0ms);
+  }
+
+  /* The green status dot. The pulse is a ring drawn by ::after that grows and
+   * fades using only transform and opacity, so the compositor runs it off the
+   * main thread. It used to animate box-shadow, which forces a main-thread
+   * repaint on every frame for as long as the page is open — Lighthouse
+   * flagged both dots as "non-composited animations". */
+  .animate-pulseDot {
+    position: relative;
+  }
+  .animate-pulseDot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: inherit;
+    pointer-events: none;
+    animation: pulseRing 2.2s ease infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    /* animation: none, not a short duration: with a fill-mode of `both` and a
+       delay, a 0.01ms animation would still hold the paragraph invisible for
+       the length of its delay. */
+    .hero-line,
+    .hero-fade {
+      animation: none;
+    }
+    .animate-pulseDot::after {
+      display: none;
+    }
   }
 
   .sec-num {
@@ -166,11 +209,515 @@
     @apply border border-line bg-transparent text-ink hover:bg-ink hover:text-paper;
   }
 
+  /* A screenshot in a project gallery, crossfading to the next one.
+   *
+   * Two timing functions on purpose. ease-smooth is the site's curve and it
+   * is heavily front-loaded — on a dissolve that means the incoming shot is
+   * already 90% opaque a quarter of the way through, which reads as a snap
+   * followed by a long crawl. Opacity therefore runs linear, so the two
+   * shots genuinely cross at the halfway point, and only the scale keeps the
+   * house easing. */
+  .gallery-shot {
+    transition:
+      opacity 600ms linear,
+      transform 600ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
   .pill {
     @apply rounded-full border border-line px-[13px] py-[7px] font-mono text-[11px] text-muted;
   }
 
   .cursor-ring.is-big {
     @apply -ml-[38px] -mt-[38px] h-[76px] w-[76px];
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Flow-line redesign (homepage, navbar, footer, loader)
+   --------------------------------------------------------------------------- */
+@layer components {
+  .sec-h {
+    @apply font-display text-[clamp(2rem,6vw,2.75rem)] leading-[1.1] tracking-[-0.015em];
+  }
+
+  .btn-sun {
+    @apply inline-flex items-center rounded-xl bg-sun px-[22px] py-[15px] font-display text-sm font-semibold text-coal
+           shadow-[0_12px_22px_-12px_rgba(0,0,0,.4)] transition-transform duration-300 hover:-translate-y-0.5;
+  }
+  .btn-line {
+    @apply inline-flex items-center rounded-xl border border-[#e0ded7] bg-white px-[22px] py-[14px] font-display text-sm font-medium text-coal
+           transition-colors hover:border-coal;
+  }
+  .btn-dark {
+    @apply inline-flex items-center rounded-[10px] bg-coal px-4 py-3 font-display text-[13px] font-semibold text-white
+           transition-colors hover:bg-black;
+  }
+
+  .lift {
+    transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.4s;
+  }
+  .lift:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 26px 48px -26px rgba(0, 0, 0, 0.35);
+  }
+  .step {
+    transition: background-color 0.35s, box-shadow 0.35s;
+  }
+  .pop {
+    animation: flPop 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .hero-float {
+    animation: flFloat 6s ease-in-out infinite;
+  }
+  .typing {
+    animation: flTyping 1.2s ease-in-out infinite;
+  }
+  .faq summary::-webkit-details-marker {
+    display: none;
+  }
+
+  /* Laptop frame */
+  .lid {
+    position: relative;
+    background: #0b0b0c;
+    border-radius: 16px 16px 4px 4px;
+    padding: 2.1% 2.1% 2.6%;
+    box-shadow: 0 0 0 1.5px #c7c7cc, 0 0 0 3px #8e8e93, 0 40px 70px -30px rgba(0, 0, 0, 0.55);
+  }
+  .lid .cam {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    transform: translateX(-50%);
+    width: 13%;
+    height: 3.2%;
+    background: #0b0b0c;
+    border-radius: 0 0 8px 8px;
+    z-index: 2;
+  }
+  .lid .scr {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    object-position: top;
+    border-radius: 3px;
+  }
+  .base {
+    position: relative;
+    height: 16px;
+    margin: 0 -9%;
+    background: linear-gradient(#f0f0f2, #c4c4c9 55%, #9a9aa0);
+    border-radius: 2px 2px 16px 16px;
+    box-shadow: 0 18px 30px -16px rgba(0, 0, 0, 0.5);
+  }
+  .base::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 0;
+    transform: translateX(-50%);
+    width: 15%;
+    height: 6px;
+    background: linear-gradient(#a9a9ae, #cfcfd3);
+    border-radius: 0 0 8px 8px;
+  }
+
+  /* Phone frame */
+  .iph {
+    position: relative;
+    background: linear-gradient(150deg, #a5a5aa, #4a4a4f 35%, #2b2b2e 60%, #8f8f95);
+    border-radius: 17% / 8%;
+    padding: 2.4%;
+    box-shadow: 0 40px 60px -24px rgba(0, 0, 0, 0.6);
+  }
+  .iph::before {
+    content: '';
+    position: absolute;
+    left: -2px;
+    top: 22%;
+    width: 3px;
+    height: 9%;
+    background: #5a5a5f;
+    border-radius: 2px;
+  }
+  .iph::after {
+    content: '';
+    position: absolute;
+    right: -2px;
+    top: 27%;
+    width: 3px;
+    height: 14%;
+    background: #5a5a5f;
+    border-radius: 2px;
+  }
+  .iph .in {
+    position: relative;
+    background: #000;
+    border-radius: 15% / 7.1%;
+    padding: 3.2%;
+  }
+  .iph .isl {
+    position: absolute;
+    left: 50%;
+    top: 3.4%;
+    transform: translateX(-50%);
+    width: 31%;
+    height: 3.4%;
+    background: #000;
+    border-radius: 999px;
+    z-index: 2;
+  }
+  .iph .scr {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 390 / 844;
+    object-fit: cover;
+    object-position: top;
+    border-radius: 12% / 5.6%;
+  }
+
+  /* Loading screen (components/Loader.jsx). Total ~1.9 s, CSS only. */
+  .loader {
+    position: fixed;
+    inset: 0;
+    z-index: 95;
+    background: #faf9f6;
+    color: #141414;
+    pointer-events: none;
+    animation: ldOut 0.45s ease-in 1.45s forwards;
+  }
+  .loader-grid {
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(#e7e4dc 1px, transparent 1px);
+    background-size: 24px 24px;
+    opacity: 0.6;
+  }
+  .loader-meta {
+    position: absolute;
+    font-family: Poppins, Heebo, sans-serif;
+    font-size: 12px;
+    color: #6a6a6a;
+    opacity: 0;
+    animation: ldFade 0.4s ease 0.25s forwards;
+  }
+  .loader-mark {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .loader-mask {
+    display: inline-block;
+    overflow: hidden;
+    vertical-align: bottom;
+    padding-bottom: 0.12em;
+  }
+  .loader-mask > span {
+    display: inline-block;
+    transform: translateY(110%);
+    animation: ldUp 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) 0.05s forwards;
+  }
+  .loader-mask-2 > span {
+    animation-delay: 0.2s;
+  }
+  .loader-dot {
+    display: inline-block;
+    opacity: 0;
+    transform: translateY(-140%);
+    animation: ldDrop 0.4s cubic-bezier(0.3, 1.6, 0.5, 1) 0.6s forwards;
+  }
+  .loader-line {
+    width: min(82vw, 640px);
+    height: auto;
+    margin-top: 0.6rem;
+    overflow: visible;
+  }
+  .loader-line path {
+    stroke-dasharray: 420;
+    stroke-dashoffset: 420;
+    animation: ldDraw 0.6s ease-in-out 0.75s forwards;
+  }
+  .loader-line .tip {
+    stroke-dasharray: 40;
+    stroke-dashoffset: 40;
+    animation: ldDraw 0.2s ease-out 1.3s forwards;
+  }
+  .loader-line circle {
+    transform-origin: 6px 14px;
+    transform: scale(0);
+    animation: ldPop 0.25s ease-out 0.7s forwards;
+  }
+  .loader-bar {
+    display: block;
+    width: 90px;
+    height: 2px;
+    border-radius: 2px;
+    background: #e6e3dc;
+    overflow: hidden;
+  }
+  .loader-bar i {
+    display: block;
+    height: 100%;
+    background: #141414;
+    transform-origin: left;
+    transform: scaleX(0);
+    animation: ldBar 1.3s ease-in-out forwards;
+  }
+
+}
+
+@keyframes flPop { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes flFloat { 50% { transform: translateY(-10px); } }
+@keyframes flTyping { 0%, 60%, 100% { transform: none; opacity: 0.5; } 30% { transform: translateY(-3px); opacity: 1; } }
+@keyframes ldUp { to { transform: translateY(0); } }
+@keyframes ldDrop { 0% { opacity: 0; transform: translateY(-140%); } 30% { opacity: 1; } 100% { opacity: 1; transform: translateY(0); } }
+@keyframes ldPop { to { transform: scale(1); } }
+@keyframes ldDraw { to { stroke-dashoffset: 0; } }
+@keyframes ldBar { to { transform: scaleX(1); } }
+@keyframes ldFade { to { opacity: 1; } }
+@keyframes ldOut { to { opacity: 0; transform: translateY(-12px); visibility: hidden; } }
+
+/* Keyframes live outside the layers so nothing can purge or reorder them. */
+@keyframes heroLine {
+  from { transform: translateY(105%); }
+  to   { transform: translateY(0); }
+}
+@keyframes heroFade {
+  from { opacity: 0; transform: translateY(var(--y, 12px)); }
+  to   { opacity: 1; transform: none; }
+}
+/* 7px dot, ring grows to ~31px: the same 12px spread the old box-shadow had. */
+@keyframes pulseRing {
+  0%        { transform: scale(1);   opacity: 0.6; }
+  70%, 100% { transform: scale(4.4); opacity: 0; }
+}
+
+/* Flow-line responsive and reduced-motion overrides, outside the layers. */
+@media (max-width: 640px) {
+  .lid {
+    border-radius: 10px 10px 3px 3px;
+  }
+  .base {
+    height: 9px;
+  }
+  .base::after {
+    height: 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loader {
+    display: none;
+  }
+  .hero-float,
+  .typing,
+  .pop {
+    animation: none;
+  }
+  .lift,
+  .step {
+    transition: none;
+  }
+}
+
+/* Lenis smooth scrolling (lib/smoothScroll.js). Its own easing replaces the
+   CSS smooth scroll while it is active, or the two would fight. */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+html.lenis {
+  scroll-behavior: auto;
+}
+.lenis.lenis-stopped {
+  overflow: clip;
+}
+.lenis [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+.lenis.lenis-smooth iframe {
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------------------
+   Hero entrance (homepage). Pure CSS, timed to start as the loading screen
+   fades (--hd), so the first thing people see after the logo is the page
+   building itself: headline lines rise out of a mask, then copy, buttons,
+   devices and the quote toast follow. Nothing here needs JavaScript.
+   --------------------------------------------------------------------------- */
+.h-line {
+  animation: heroLine 1s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--hd, 1.35s) + var(--i, 0) * 110ms);
+}
+.h-fade {
+  animation: heroFade 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--hd, 1.35s) + var(--d, 0ms));
+}
+.h-grow {
+  animation: flGrow 1s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--hd, 1.35s) + var(--d, 0ms));
+  transform-origin: 70% 60%;
+}
+.h-pop {
+  animation: flPopIn 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  animation-delay: calc(var(--hd, 1.35s) + var(--d, 0ms));
+}
+@keyframes flGrow {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes flPopIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.85); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------------------------------------------------------------------------
+   Scroll reveal (lib/reveal.js). Only active once html.reveal-on is set, so
+   the prerendered page is fully visible without JavaScript.
+   --------------------------------------------------------------------------- */
+html.reveal-on [data-reveal] {
+  transition:
+    opacity 0.9s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: var(--d, 0ms);
+}
+html.reveal-on [data-reveal]:not([data-in]) {
+  opacity: 0;
+}
+html.reveal-on [data-reveal='']:not([data-in]) {
+  transform: translate3d(0, 36px, 0);
+}
+/* Scrolling back up: it re-enters from the top, so it drops in instead. */
+html.reveal-on [data-reveal=''][data-from='above']:not([data-in]) {
+  transform: translate3d(0, -36px, 0);
+}
+/* Cards that lift on hover keep their own quick shadow + lift, with no
+   reveal stagger delay once they are shown. */
+html.reveal-on .lift[data-reveal] {
+  transition:
+    opacity 0.9s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.9s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.4s;
+  transition-delay: var(--d, 0ms);
+}
+html.reveal-on .lift[data-reveal][data-in]:hover {
+  transition-duration: 0.4s;
+  transition-delay: 0s;
+}
+html.reveal-on [data-reveal='left']:not([data-in]) {
+  transform: translate3d(-48px, 0, 0);
+}
+html.reveal-on [data-reveal='right']:not([data-in]) {
+  transform: translate3d(48px, 0, 0);
+}
+html.reveal-on [data-reveal='scale']:not([data-in]) {
+  transform: scale(0.94);
+}
+html.reveal-init [data-reveal],
+html.reveal-init [data-reveal] path {
+  transition: none !important;
+}
+/* draw: the svg itself stays visible; its lines draw on */
+html.reveal-on [data-reveal='draw'] {
+  opacity: 1 !important;
+}
+html.reveal-on [data-reveal='draw'] path {
+  /* every path has pathLength="1" (set in lib/reveal.js) */
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 1.1s cubic-bezier(0.65, 0, 0.35, 1);
+  transition-delay: var(--d, 0ms);
+}
+/* Arrowheads and marks: drawn after the curve has reached them */
+html.reveal-on [data-reveal='draw'] path[data-head] {
+  transition-duration: 0.35s;
+  transition-delay: calc(var(--d, 0ms) + 1s);
+}
+/* Leaving: reverse order — heads first, then the curve rolls back up */
+html.reveal-on [data-reveal='draw']:not([data-in]) path {
+  stroke-dashoffset: 1;
+  transition-duration: 0.7s;
+  transition-delay: 0.2s;
+}
+html.reveal-on [data-reveal='draw']:not([data-in]) path[data-head] {
+  transition-duration: 0.2s;
+  transition-delay: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .h-line,
+  .h-fade,
+  .h-grow,
+  .h-pop {
+    animation: none;
+  }
+}
+/* Visitors who never see the loader (it is hidden with reduced motion) also
+   skip the wait; everyone else's entrance starts as the loader fades. */
+
+/* No sideways scrolling on any screen. overflow-x: clip (not hidden) on both
+   html and body, so iOS Safari respects it and position: sticky keeps
+   working. Things that slide in from the side during a scroll reveal would
+   otherwise widen the page while they wait off-screen. */
+html,
+body {
+  overflow-x: clip;
+}
+@media (max-width: 767px) {
+  html.reveal-on [data-reveal='left']:not([data-in]),
+  html.reveal-on [data-reveal='right']:not([data-in]) {
+    transform: translate3d(0, 36px, 0);
+  }
+}
+
+/* Hero: rotating word and project progress bar (components/home/Hero.jsx) */
+.word-in {
+  animation: wordIn 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes wordIn {
+  from { opacity: 0; transform: translateY(70%); }
+  to { opacity: 1; transform: none; }
+}
+.slide-progress {
+  animation-name: slideProgress;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+@keyframes slideProgress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .word-in,
+  .slide-progress {
+    animation: none;
+  }
+}
+
+/* Estimate page (pages/Estimate.jsx): receipt lines print in, and the hero
+   calculator's tape feeds up once. */
+.receipt-line {
+  animation: receiptIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes receiptIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+.tape-roll {
+  animation: tapeRoll 1.6s cubic-bezier(0.16, 1, 0.3, 1) 0.5s both;
+}
+@keyframes tapeRoll {
+  from { transform: translateY(110px); }
+  to { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .receipt-line,
+  .tape-roll {
+    animation: none;
   }
 }

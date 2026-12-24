@@ -184,9 +184,14 @@ if (!fs.existsSync(DIST)) {
   });
 
   t('every project name in the schema is visible on the page', () => {
+    // A featured card prints the whole title in one heading. A project-index
+    // row prints "Name" and "Subtitle" as two elements and drops the " — ",
+    // so for those the check is that both halves sit side by side.
+    const seen = (s) => text.includes(s) || text.includes(s.replace(/'/g, '’'));
     for (const p of projects) {
-      const name = p.title.replace(/'/g, '’');
-      if (!text.includes(name) && !text.includes(p.title)) {
+      const [name, ...rest] = p.title.split(' — ');
+      const sub = rest.join(' — ');
+      if (!seen(p.title) && !(sub && seen(`${name} ${sub}`))) {
         throw new Error('project not rendered: ' + p.title);
       }
     }
@@ -270,6 +275,78 @@ t('project images are always an array, even with one screenshot', () => {
     if (!node.image.length) throw new Error(`${p.id} has no image at all`);
   }
 });
+
+console.log();
+console.log('=== llms.txt ===');
+
+{
+  const LLMS = path.join(ROOT, 'app', 'dist', 'llms.txt');
+  if (!fs.existsSync(LLMS)) {
+    console.log('  SKIP  dist/llms.txt not built — run `cd app && npm run build` first');
+  } else {
+    const llms = fs.readFileSync(LLMS, 'utf-8');
+    t('llms.txt lists every project as a markdown link', () => {
+      // The project list is generated from projects.js at build time
+      // (scripts/build-llms.mjs) so it cannot drift from the page.
+      const missing = projects.filter((p) => !llms.includes(`[${p.title}](`)).map((p) => p.title);
+      if (missing.length) throw new Error(`missing: ${missing.join(', ')}`);
+    });
+    t('llms.txt has no leftover build marker', () => {
+      if (llms.includes('<!-- projects:')) throw new Error('marker was not replaced');
+    });
+  }
+}
+
+console.log();
+console.log('=== /packages ===');
+
+{
+  const PKG = path.join(ROOT, 'app', 'dist', 'packages.html');
+  if (!fs.existsSync(PKG)) {
+    console.log('  SKIP  dist/packages.html not built — run `cd app && npm run build` first');
+  } else {
+    const { buildPackagesSchema } = await import('./build-schema.mjs');
+    const { packages: pkgs, packageFaqs, formatINR } = await import('../app/src/data/packagesData.js');
+    const pkgHtml = fs.readFileSync(PKG, 'utf-8');
+    const pkgText = pkgHtml
+      .split('<div id="root">')[1]
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/&#x27;|&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/\s+/g, ' ');
+    const g = buildPackagesSchema()['@graph'];
+    const svc = g.find((n) => n['@type'] === 'Service');
+
+    t('every package price in the schema is shown on the page', () => {
+      eq(svc.offers.length, pkgs.length, 'offer count');
+      svc.offers.forEach((o, i) => {
+        eq(o.price, pkgs[i].price, `${pkgs[i].name} price`);
+        if (!pkgText.includes(formatINR(o.price))) throw new Error(`${formatINR(o.price)} not visible`);
+      });
+    });
+    t('every packages FAQ in the schema is visible on the page', () => {
+      const faq = g.find((n) => n['@type'] === 'FAQPage');
+      eq(faq.mainEntity.length, packageFaqs.items.length, 'question count');
+      faq.mainEntity.forEach((q) => {
+        if (!pkgText.includes(q.name)) throw new Error(`question not visible: ${q.name}`);
+        if (!pkgText.includes(q.acceptedAnswer.text)) throw new Error(`answer not visible: ${q.name}`);
+      });
+    });
+    t('the packages page ships exactly one JSON-LD block that parses', () => {
+      const blocks = [...pkgHtml.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+      eq(blocks.length, 1, 'block count');
+      JSON.parse(blocks[0][1].replace(/\\u003c/g, '<'));
+    });
+    t('every @id the packages graph references points somewhere real', () => {
+      const own = new Set(g.map((n) => n['@id']).concat(svc.offers.map((o) => o['@id'])));
+      const refs = JSON.stringify(g).match(/\{"@id":"[^"]+"\}/g) || [];
+      const home = new Set(buildSchema()['@graph'].map((n) => n['@id']));
+      const dangling = refs.map((r) => JSON.parse(r)['@id']).filter((id) => !own.has(id) && !home.has(id));
+      if (dangling.length) throw new Error(`dangling: ${[...new Set(dangling)].join(', ')}`);
+    });
+  }
+}
 
 console.log();
 console.log('=== NO FAKE MARKUP ===');

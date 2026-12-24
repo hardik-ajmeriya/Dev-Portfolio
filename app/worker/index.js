@@ -28,6 +28,7 @@ import { clientAutoReply, ownerNotification, BRAND } from './emails.js';
 import { handleAdminApi, requireAccess, saveEnquiry } from './admin.js';
 import { checkRateLimit, sweepExpired } from './rateLimit.js';
 import { adminPage } from './adminPage.js';
+import { handleEstimate } from './estimate.js';
 
 const MAX_FIELD = 5000;
 
@@ -231,6 +232,11 @@ export default {
           'x-robots-tag': 'noindex, nofollow',
         },
       });
+    }
+
+    // ---- Cost estimator submissions (see worker/estimate.js) ------------
+    if (url.pathname === '/api/estimate') {
+      return handleEstimate(request, env, url);
     }
 
     // ---- Everything except the enquiry endpoint is a static asset -------

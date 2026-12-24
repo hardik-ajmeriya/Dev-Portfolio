@@ -15,6 +15,9 @@
   # actually loads third-party resources:
   #   static.cloudflareinsights.com  Cloudflare Web Analytics beacon
   #   cdn.jsdelivr.net               Devicon technology logos (Tech section)
+  #   *.googletagmanager.com,
+  #   *.google-analytics.com         Google Analytics 4 (src/lib/analytics.js),
+  #                                  loaded only after the first interaction
   #
   # Fonts are NO LONGER third-party — they are self-hosted and served from
   # this origin, so fonts.googleapis.com and fonts.gstatic.com have been
@@ -40,12 +43,13 @@
   # React style={{...}} props (stagger delays in Hero and Tech), the cursor,
   # magnetic buttons and card tilt writing element.style.transform, and
   # three.js sizing its own canvas. Those are inline styles, which CSP blocks
-  # without this. Note the compiled CSS itself is a linked stylesheet, so it
-  # is NOT the reason.
+  # without this. The compiled CSS is now inlined into index.html as a
+  # <style> block (app/prerender.js, to stop it blocking first paint), and
+  # 'unsafe-inline' covers that too — but it was required before that change.
   #
   # script-src stays clean — no 'unsafe-inline', no 'unsafe-eval'. That is the
   # directive that actually matters for XSS; inline *styles* are far lower risk.
-  Content-Security-Policy: default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://cdn.jsdelivr.net; connect-src 'self' https://cloudflareinsights.com https://api.web3forms.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'none'; script-src 'self' https://static.cloudflareinsights.com https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://cdn.jsdelivr.net https://*.google-analytics.com https://*.googletagmanager.com; connect-src 'self' https://cloudflareinsights.com https://api.web3forms.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests
 
 # HTML must always revalidate so a deploy is picked up immediately.
 /
@@ -54,18 +58,71 @@
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
 
+/packages
+  Cache-Control: public, max-age=0, must-revalidate
+
+/packages.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/estimate
+  Cache-Control: public, max-age=0, must-revalidate
+
+/estimate.html
+  Cache-Control: public, max-age=0, must-revalidate
+
 # Vite fingerprints these filenames with a content hash, so they can be
 # cached hard and forever — a new build produces new filenames.
+#
+# Access-Control-Allow-Origin is here because Vite stamps a `crossorigin`
+# attribute onto the stylesheet, the module script and the font preloads:
+#
+#   <link rel="stylesheet" crossorigin href="/assets/index-….css">
+#   <script type="module" crossorigin src="/assets/index-….js">
+#
+# That makes the browser fetch them in CORS mode. A normal browser treats a
+# same-origin CORS-mode request as same-origin and loads them without any
+# header at all, which is why this was invisible for months.
+#
+# In-app browsers — Instagram, Facebook, LinkedIn, X — do not always give the
+# document a normal origin, and when they don't, those three requests become
+# cross-origin and are rejected for want of this header. The failure looks
+# alarming and is easy to misread: the HTML renders, the <img> tags render
+# (they carry no crossorigin attribute, so they are never in CORS mode), and
+# the CSS and JS silently do not. You get raw unstyled HTML with pictures.
+#
+# These are public, non-credentialed build artifacts — no cookies, no user
+# data — so allowing any origin to read them costs nothing. It is also what
+# the font preloads needed anyway: fonts are ALWAYS fetched in CORS mode.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+  Access-Control-Allow-Origin: *
 
-# Images keep stable filenames, so cache for a day rather than a year.
+# Images are cached for a year, like /assets/*. Their filenames stay stable,
+# but every <img> on the page asks for them with a content hash appended
+# (/images/foo.webp?v=3f9c1a0b2e — see app/vite.config.js and
+# app/src/lib/images.js), so a changed screenshot gets a new URL and is
+# fetched fresh. scripts/preflight.mjs fails if the page ships an /images/
+# URL without that hash.
+#
+# This used to be one day. Lighthouse counted that as ~425 KB a returning
+# visitor re-downloads, and it treats anything under ~3 months as short.
+#
+# One exception to the hash: og-card.png is fetched only by link-preview
+# scrapers (WhatsApp, LinkedIn, X), which keep their own caches regardless.
+# If you replace it, give it a new filename and update seo.js.
 /images/*
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=31536000, immutable
 
 # The CV, at both its file path and the clean /resume URL the Worker serves.
 /hardik-ajmeriya-resume.pdf
   Cache-Control: public, max-age=86400
+
+# The price list behind "Download PDF" on /packages. A day, not a year: the
+# filename never changes, so a long cache would keep old prices on phones.
+# The filename is what a visitor sees when they save or forward it.
+/packages.pdf
+  Cache-Control: public, max-age=86400
+  Content-Disposition: inline; filename="Hardik-Ajmeriya-Website-Packages.pdf"
 
 /llms.txt
   Content-Type: text/plain; charset=utf-8

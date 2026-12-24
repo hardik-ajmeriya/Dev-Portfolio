@@ -30,6 +30,15 @@ import { faqs } from '../app/src/data/faq.js';
 import { projects, projectImages } from '../app/src/data/projects.js';
 import { services, processSteps } from '../app/src/data/services.js';
 import { technologies } from '../app/src/data/tech.js';
+import {
+  PACKAGES_SEO,
+  packages as webPackages,
+  modules as webModules,
+  packageFaqs,
+  care,
+  formatINR,
+} from '../app/src/data/packagesData.js';
+import { ESTIMATE_SEO, ESTIMATE_FAQ } from '../app/src/data/estimateData.js';
 
 /** Strip the typographic characters JSX uses so the schema matches the DOM text. */
 const plain = (s) =>
@@ -324,5 +333,198 @@ export function buildSchema() {
  */
 export function schemaScriptTag() {
   const json = JSON.stringify(buildSchema()).replace(/</g, '\\u003c');
+  return `<script type="application/ld+json">${json}</script>`;
+}
+
+// =========================================================== /packages
+/*
+ * Structured data for the packages page, built from packagesData.js — the
+ * file the page renders from — for the same reason as above: the prices and
+ * answers in the schema can never disagree with the prices and answers on
+ * the page.
+ *
+ * Service + OfferCatalog says "this business sells these three things at
+ * these prices in rupees". FAQPage marks up the visible questions.
+ * BreadcrumbList is legitimate here, unlike on the home page: this is a real
+ * page one level below the home page.
+ */
+
+export function buildPackagesSchema() {
+  const url = `${SITE_URL}${PACKAGES_SEO.path}`;
+
+  const offer = (p) => ({
+    '@type': 'Offer',
+    '@id': `${url}#offer-${p.id}`,
+    name: `${p.name} website package`,
+    description: `${p.bestFor} ${p.features.join('. ')}. Delivery in ${p.delivery}.`,
+    price: p.price,
+    priceCurrency: 'INR',
+    // "Starting from": the published price is the minimum.
+    priceSpecification: {
+      '@type': 'PriceSpecification',
+      minPrice: p.price,
+      priceCurrency: 'INR',
+    },
+    availability: 'https://schema.org/InStock',
+    url: `${url}#packages`,
+    seller: { '@id': BUSINESS_ID },
+  });
+
+  const service = {
+    '@type': 'Service',
+    '@id': `${url}#service`,
+    name: 'Website design and development packages',
+    serviceType: 'Website design and development for small businesses',
+    description: PACKAGES_SEO.description,
+    provider: { '@id': BUSINESS_ID },
+    areaServed: [
+      { '@type': 'City', name: 'Rajkot' },
+      { '@type': 'State', name: 'Gujarat' },
+      { '@type': 'Country', name: 'India' },
+    ],
+    availableLanguage: ['English', 'Gujarati', 'Hindi'],
+    offers: webPackages.map(offer),
+    hasOfferCatalog: {
+      '@type': 'OfferCatalog',
+      name: 'Website packages, business modules and maintenance plans',
+      itemListElement: [
+        ...webPackages.map((p) => ({ '@id': `${url}#offer-${p.id}` })),
+        ...webModules.items.map((m) => ({
+          '@type': 'Offer',
+          itemOffered: { '@type': 'Service', name: m.name, description: m.body },
+        })),
+        ...care.plans.map((c) => ({
+          '@type': 'Offer',
+          name: c.name,
+          description: c.body,
+          priceSpecification: {
+            '@type': 'UnitPriceSpecification',
+            price: c.price,
+            priceCurrency: 'INR',
+            unitText: 'MONTH',
+          },
+        })),
+      ],
+    },
+  };
+
+  const faqPage = {
+    '@type': 'FAQPage',
+    '@id': `${url}#faq`,
+    mainEntity: packageFaqs.items.map((f) => ({
+      '@type': 'Question',
+      name: plain(f.q),
+      acceptedAnswer: { '@type': 'Answer', text: plain(f.a) },
+    })),
+  };
+
+  const breadcrumb = {
+    '@type': 'BreadcrumbList',
+    '@id': `${url}#breadcrumb`,
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
+      { '@type': 'ListItem', position: 2, name: 'Website packages', item: url },
+    ],
+  };
+
+  const webPage = {
+    '@type': 'WebPage',
+    '@id': `${url}#webpage`,
+    url,
+    name: PACKAGES_SEO.title,
+    description: PACKAGES_SEO.description,
+    isPartOf: { '@id': SITE_ID },
+    about: { '@id': `${url}#service` },
+    mainEntity: { '@id': `${url}#service` },
+    breadcrumb: { '@id': `${url}#breadcrumb` },
+    primaryImageOfPage: { '@id': `${SITE_URL}/#ogimage` },
+    inLanguage: 'en-IN',
+  };
+
+  // The business node is repeated (by @id and its core facts) so this page's
+  // graph stands on its own for a crawler that never fetched the home page.
+  const business = {
+    '@type': 'ProfessionalService',
+    '@id': BUSINESS_ID,
+    name: BUSINESS.name,
+    url: `${SITE_URL}/`,
+    email: PERSON.email,
+    image: `${SITE_URL}/images/og-card.png`,
+    priceRange: `${formatINR(webPackages[0].price)}+`,
+    address: {
+      '@type': 'PostalAddress',
+      addressLocality: PERSON.address.locality,
+      addressRegion: PERSON.address.region,
+      addressCountry: PERSON.address.country,
+    },
+    founder: { '@id': PERSON_ID },
+  };
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [webPage, breadcrumb, service, faqPage, business],
+  };
+}
+
+export function packagesSchemaScriptTag() {
+  const json = JSON.stringify(buildPackagesSchema()).replace(/</g, '\\u003c');
+  return `<script type="application/ld+json">${json}</script>`;
+}
+
+// =========================================================== /estimate
+/*
+ * The cost estimator. WebApplication says "this page is a free tool", which
+ * is what it is; FAQPage marks up the visible questions under it.
+ */
+export function buildEstimateSchema() {
+  const url = `${SITE_URL}${ESTIMATE_SEO.path}`;
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebPage',
+        '@id': `${url}#webpage`,
+        url,
+        name: ESTIMATE_SEO.title,
+        description: ESTIMATE_SEO.description,
+        isPartOf: { '@id': SITE_ID },
+        mainEntity: { '@id': `${url}#app` },
+        breadcrumb: { '@id': `${url}#breadcrumb` },
+        inLanguage: 'en-IN',
+      },
+      {
+        '@type': 'BreadcrumbList',
+        '@id': `${url}#breadcrumb`,
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
+          { '@type': 'ListItem', position: 2, name: 'Website cost estimate', item: url },
+        ],
+      },
+      {
+        '@type': 'WebApplication',
+        '@id': `${url}#app`,
+        name: 'Website cost calculator',
+        url,
+        applicationCategory: 'BusinessApplication',
+        operatingSystem: 'Any',
+        isAccessibleForFree: true,
+        offers: { '@type': 'Offer', price: 0, priceCurrency: 'INR' },
+        provider: { '@id': BUSINESS_ID },
+      },
+      {
+        '@type': 'FAQPage',
+        '@id': `${url}#faq`,
+        mainEntity: ESTIMATE_FAQ.map((f) => ({
+          '@type': 'Question',
+          name: plain(f.q),
+          acceptedAnswer: { '@type': 'Answer', text: plain(f.a) },
+        })),
+      },
+    ],
+  };
+}
+
+export function estimateSchemaScriptTag() {
+  const json = JSON.stringify(buildEstimateSchema()).replace(/</g, '\\u003c');
   return `<script type="application/ld+json">${json}</script>`;
 }

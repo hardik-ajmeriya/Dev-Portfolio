@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project Scoping Tool</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout: one column of steps, with an optional "your view" column of
+   annotations beside it on wide screens. Palette and type are lifted from
+   hardikajmeriya.com so the tool reads as part of that site, not bolted on. */
+:root {
+  color-scheme: light;
+  --paper: #f4f4f1;
+  --paper-alt: #ebebe7;
+  --ink: #0b0b0d;
+  --muted: #5c5c64;
+  --line: #e2e2dd;
+  --accent: #3d2ef5;
+  --ok: #007a5c;
+  --display: "Bricolage Grotesque", "Inter", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; padding: 0; }
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+/* The film grain the real site carries. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  opacity: .035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='4'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.display { font-family: var(--display); font-weight: 800; letter-spacing: -.04em; line-height: .98; text-wrap: balance; }
+.mono { font-family: var(--mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; }
+
+.shell { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+
+/* ---------- prototype banner ---------- */
+.proto {
+  border-bottom: 1px solid var(--line);
+  background: var(--paper-alt);
+}
+.proto .shell { padding-top: 14px; padding-bottom: 14px; display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: baseline; }
+.proto .tag { color: var(--accent); }
+.proto p { margin: 0; font-size: 13px; color: var(--muted); max-width: 70ch; }
+
+/* ---------- page head ---------- */
+.head { padding: 56px 0 34px; }
+.head h1 { margin: 12px 0 0; font-size: clamp(2.1rem, 5.2vw, 3.4rem); }
+.head .lede { margin: 18px 0 0; max-width: 56ch; color: var(--muted); font-size: 17px; }
+
+.viewswitch { display: flex; gap: 8px; margin-top: 26px; flex-wrap: wrap; align-items: center; }
+.viewswitch .label { color: var(--muted); margin-right: 4px; }
+.seg {
+  font-family: var(--mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase;
+  border: 1px solid var(--line); background: transparent; color: var(--muted);
+  padding: 9px 15px; border-radius: 999px; cursor: pointer; transition: all .3s var(--ease);
+}
+.seg:hover { border-color: var(--ink); color: var(--ink); }
+.seg[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+
+/* ---------- the two columns ---------- */
+.work { display: grid; grid-template-columns: 1fr; gap: 28px; padding-bottom: 80px; align-items: start; }
+body[data-view="build"] .work { grid-template-columns: 1fr; }
+@media (min-width: 1000px) {
+  body[data-view="build"] .work { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+}
+
+/* ---------- the tool ---------- */
+.tool { position: relative; border: 1px solid var(--line); border-radius: 16px; background: #fff; overflow: hidden; }
+
+/* ---------- the arrival ----------
+   The result is the one moment in the flow worth marking, so it gets a card
+   of its own rather than quietly swapping the pane. The caveat rides inside
+   it: this is the instant the client is actually looking. */
+.pop {
+  position: absolute; z-index: 5; top: 14px; left: 50%; width: min(430px, calc(100% - 28px));
+  transform: translateX(-50%);
+  display: flex; gap: 13px; align-items: flex-start;
+  background: #fff; border: 1px solid var(--ink); border-radius: 14px; padding: 15px 16px;
+  box-shadow: 0 2px 4px rgba(11,11,13,.05), 0 18px 40px -12px rgba(11,11,13,.28);
+}
+.pop[hidden] { display: none; }
+.pop.in { animation: popCard .55s var(--ease) both; }
+.pop.out { animation: popGone .4s var(--ease) both; }
+.pop .ic { flex: none; width: 30px; height: 30px; color: var(--accent); }
+.pop b { display: block; font-family: var(--display); font-weight: 600; font-size: 16px; letter-spacing: -.02em; }
+.pop p { margin: 3px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.pop .x {
+  position: absolute; top: 8px; right: 9px; width: 24px; height: 24px; line-height: 1;
+  border: 0; background: transparent; color: var(--muted); font-size: 17px; cursor: pointer;
+  border-radius: 6px;
+}
+.pop .x:hover { color: var(--ink); background: var(--paper-alt); }
+
+@keyframes popCard {
+  0%   { opacity: 0; transform: translateX(-50%) translateY(-14px) scale(.94); }
+  65%  { opacity: 1; transform: translateX(-50%) translateY(0) scale(1.02); }
+  100% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+@keyframes popGone {
+  from { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+  to   { opacity: 0; transform: translateX(-50%) translateY(-10px) scale(.97); }
+}
+
+/* Sparkles: eight-point stars in the brand's own three colours, not
+   rainbow confetti. Fourteen of them, gone inside two seconds. */
+.sparkles { position: absolute; z-index: 4; inset: 0; pointer-events: none; }
+.spark {
+  position: absolute; margin: calc(var(--sz) / -2) 0 0 calc(var(--sz) / -2);
+  width: var(--sz); height: var(--sz); background: var(--c);
+  clip-path: polygon(50% 0%, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0% 50%, 39% 39%);
+  animation: sparkPop .95s var(--ease) var(--d) both;
+}
+@keyframes sparkPop {
+  0%   { opacity: 0; transform: scale(0) rotate(0deg); }
+  40%  { opacity: 1; transform: scale(1) rotate(var(--r)); }
+  100% { opacity: 0; transform: scale(.15) rotate(var(--r)); }
+}
+.tool-head { padding: 20px 26px 0; }
+.tool-head .row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.tool-head .count { color: var(--muted); }
+.tool-head .what { color: var(--muted); font-size: 13px; }
+.rail { height: 2px; background: var(--line); margin-top: 16px; border-radius: 2px; overflow: hidden; }
+.rail i { display: block; height: 100%; width: 25%; background: var(--accent); transition: width .55s var(--ease); }
+
+.pane { padding: 26px; }
+.pane[hidden] { display: none; }
+.q { margin: 0 0 6px; font-size: clamp(1.4rem, 3vw, 1.95rem); }
+.hint { margin: 0 0 22px; color: var(--muted); font-size: 14px; max-width: 52ch; }
+
+/* type cards */
+.cards { display: grid; gap: 10px; grid-template-columns: 1fr; }
+@media (min-width: 620px) { .cards { grid-template-columns: 1fr 1fr; } }
+.card {
+  text-align: left; border: 1px solid var(--line); background: var(--paper);
+  border-radius: 12px; padding: 16px 18px; cursor: pointer; font: inherit; color: inherit;
+  transition: border-color .3s var(--ease), background .3s var(--ease), transform .3s var(--ease);
+}
+.card:hover { border-color: var(--ink); transform: translateY(-2px); }
+.card[aria-pressed="true"] { border-color: var(--ink); background: #fff; box-shadow: inset 0 0 0 1px var(--ink); }
+.card b { display: block; font-family: var(--display); font-weight: 600; font-size: 17px; letter-spacing: -.02em; }
+.card span { display: block; color: var(--muted); font-size: 13px; margin-top: 3px; }
+
+/* textarea */
+textarea {
+  width: 100%; min-height: 150px; resize: vertical; font: inherit; color: inherit;
+  padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper);
+  transition: border-color .3s var(--ease);
+}
+textarea:focus { border-color: var(--ink); outline-offset: 2px; }
+.counter { margin-top: 8px; color: var(--muted); font-size: 12px; font-family: var(--mono); }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.ex {
+  border: 1px dashed var(--line); background: transparent; color: var(--muted);
+  border-radius: 999px; padding: 7px 13px; font-size: 12px; cursor: pointer; font-family: var(--body);
+  transition: all .3s var(--ease);
+}
+.ex:hover { border-color: var(--accent); color: var(--accent); border-style: solid; }
+
+/* feature chips */
+.group { margin-bottom: 20px; }
+.group > .mono { color: var(--muted); display: block; margin-bottom: 9px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 8px; font: inherit; font-size: 14px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--muted);
+  border-radius: 999px; padding: 8px 15px 8px 12px; cursor: pointer;
+  transition: all .25s var(--ease);
+}
+.chip .box {
+  width: 15px; height: 15px; border-radius: 4px; border: 1px solid var(--line);
+  display: grid; place-items: center; flex: none; background: #fff;
+}
+.chip .box svg { width: 10px; height: 10px; opacity: 0; transition: opacity .2s var(--ease); }
+.chip[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); background: #fff; }
+.chip[aria-pressed="true"] .box { background: var(--ink); border-color: var(--ink); }
+.chip[aria-pressed="true"] .box svg { opacity: 1; }
+.chip:hover { border-color: var(--ink); color: var(--ink); }
+.chip.isnew { border-color: var(--accent); }
+.chip.isnew::after {
+  content: "found"; font-family: var(--mono); font-size: 9px; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--accent);
+}
+.always { margin-top: 2px; color: var(--muted); font-size: 13px; }
+.always b { font-weight: 500; color: var(--ink); }
+
+/* practicalities */
+.field { margin-bottom: 20px; }
+.field > .mono { color: var(--muted); display: block; margin-bottom: 9px; }
+.opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.opt {
+  font: inherit; font-size: 14px; border: 1px solid var(--line); background: var(--paper);
+  color: var(--muted); border-radius: 999px; padding: 8px 16px; cursor: pointer;
+  transition: all .25s var(--ease);
+}
+.opt:hover { border-color: var(--ink); color: var(--ink); }
+.opt[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.pair { display: grid; gap: 12px; grid-template-columns: 1fr; }
+@media (min-width: 560px) { .pair { grid-template-columns: 1fr 1fr; } }
+input[type="text"], input[type="email"] {
+  width: 100%; font: inherit; color: inherit; padding: 13px 16px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--paper);
+  transition: border-color .3s var(--ease);
+}
+input:focus { border-color: var(--ink); }
+
+/* nav */
+.nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--line); }
+.btn {
+  font: inherit; font-size: 14px; font-weight: 600; border-radius: 999px; cursor: pointer;
+  padding: 13px 24px; border: 1px solid var(--ink); background: var(--ink); color: var(--paper);
+  transition: background .3s var(--ease), border-color .3s var(--ease), color .3s var(--ease);
+}
+.btn:hover { background: var(--accent); border-color: var(--accent); }
+.btn:disabled { opacity: .35; cursor: not-allowed; background: var(--ink); border-color: var(--ink); }
+.btn.ghost { background: transparent; color: var(--muted); border-color: var(--line); }
+.btn.ghost:hover { color: var(--ink); border-color: var(--ink); background: transparent; }
+
+/* ---------- result ---------- */
+.result-top { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; justify-content: space-between; }
+.money { margin: 18px 0 0; padding: 22px 0 20px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.money .fig { font-family: var(--display); font-weight: 800; letter-spacing: -.045em; font-size: clamp(1.9rem, 5vw, 2.9rem); font-variant-numeric: tabular-nums; }
+.money .sub { color: var(--muted); font-size: 14px; margin-top: 8px; max-width: 58ch; }
+.qlabel {
+  display: inline-block; font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--accent); border: 1px solid var(--accent);
+  border-radius: 999px; padding: 4px 11px; margin-bottom: 14px;
+}
+.scope-only { color: var(--muted); font-size: 15px; max-width: 48ch; }
+.scope-only b { color: var(--ink); font-weight: 600; }
+.clash { margin-top: 14px; padding-left: 13px; border-left: 2px solid var(--accent); color: var(--muted); font-size: 13.5px; max-width: 58ch; }
+.cols { display: grid; gap: 22px; grid-template-columns: 1fr; margin-top: 22px; }
+@media (min-width: 620px) { .cols { grid-template-columns: 1fr 1fr; } }
+.cols h3 { font-family: var(--mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 400; margin: 0 0 10px; }
+.cols ul { margin: 0; padding-left: 18px; font-size: 14px; color: var(--muted); }
+.cols li { margin-bottom: 6px; }
+.cols li b { color: var(--ink); font-weight: 500; }
+.pricemode { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pricemode .label { color: var(--muted); font-size: 12px; font-family: var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+
+/* ---------- x-ray column ---------- */
+.xray { display: none; }
+body[data-view="build"] .xray { display: block; }
+@media (min-width: 1000px) { body[data-view="build"] .xray { position: sticky; top: 24px; } }
+.xcard { border: 1px solid var(--line); border-radius: 14px; background: var(--paper-alt); padding: 18px 20px; margin-bottom: 14px; }
+.xcard > .mono { color: var(--accent); display: block; margin-bottom: 4px; }
+.xcard .cap { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; line-height: 1.5; }
+.xcard pre {
+  margin: 0; font-family: var(--mono); font-size: 11.5px; line-height: 1.65; color: var(--ink);
+  background: #fff; border: 1px solid var(--line); border-radius: 9px; padding: 13px 14px;
+  overflow-x: auto; white-space: pre; letter-spacing: 0;
+}
+.sum { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.sum th { text-align: left; font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 400; padding: 0 0 7px; border-bottom: 1px solid var(--line); }
+.sum td { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.sum td:last-child, .sum th:last-child { text-align: right; }
+.sum tr.tot td { font-weight: 600; border-bottom: none; padding-top: 10px; }
+.sum tr.mul td { color: var(--muted); }
+
+.note { font-size: 12.5px; color: var(--muted); margin: 14px 0 0; }
+.note b { color: var(--ink); font-weight: 500; }
+
+/* ---------- motion ----------
+   The same vocabulary the rest of the site uses: things rise a short
+   distance and fade, on one easing curve, and nothing moves sideways.
+   Every animation here earns its place by showing a change — which step
+   you are on, which features were found for you, what the number is. */
+
+@keyframes riseIn   { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes dropIn   { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: none; } }
+@keyframes wordIn   { from { opacity: 0; transform: translateY(.55em); } to { opacity: 1; transform: none; } }
+@keyframes chipIn   { from { opacity: 0; transform: translateY(9px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes foundPop { 0% { opacity: 0; transform: scale(.6); } 60% { opacity: 1; transform: scale(1.18); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes lineIn   { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+
+/* headings reveal a word at a time */
+.display span, .q span { display: inline-block; }
+.anim-words > span { animation: wordIn .5s var(--ease) both; animation-delay: calc(var(--i) * 45ms); }
+
+/* whole step panes, forward and back */
+.pane.anim-fwd  { animation: riseIn .5s var(--ease) both; }
+.pane.anim-back { animation: dropIn .45s var(--ease) both; }
+
+/* the feature chips arrive in order, and the ones the matcher found
+   announce themselves a beat later so you can see what it added */
+.chips .chip { animation: chipIn .45s var(--ease) both; animation-delay: calc(var(--i) * 28ms); }
+.chip.isnew::after { animation: foundPop .45s var(--ease) both; animation-delay: calc(var(--i) * 28ms + 260ms); }
+
+.cols li { animation: lineIn .45s var(--ease) both; animation-delay: calc(var(--i) * 30ms + 120ms); }
+/* only on the class, so the cards animate when the view is switched on,
+   not invisibly on page load while the column is still display:none */
+.xray .xcard.xin { animation: riseIn .5s var(--ease) both; animation-delay: calc(var(--i) * 70ms); }
+.head { animation: riseIn .7s var(--ease) both; }
+.tool { animation: riseIn .7s var(--ease) .1s both; }
+
+.btn:active, .seg:active, .opt:active, .chip:active, .card:active { transform: scale(.97); }
+.fig { transition: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-delay: 0ms !important; }
+}
+</style>
+</head>
+<body data-view="client">
+
+<div class="proto">
+  <div class="shell">
+    <span class="mono tag">Prototype</span>
+    <p>Nothing is sent and no model is called. The feature matching is a keyword stand-in for the real extraction step, so typing an actual brief still produces a real result. Numbers are placeholders.</p>
+  </div>
+</div>
+
+<div class="shell">
+  <header class="head">
+    <span class="mono" style="color:var(--accent)">04 / Get an estimate</span>
+    <h1 class="display">Tell me what you need.<br>Get a scope back.</h1>
+    <p class="lede">Four questions, about ninety seconds. You get a written scope and a price range to work from &mdash; an estimate, not a final quote. I get a brief worth reading instead of "how much for a website?"</p>
+
+    <div class="viewswitch">
+      <span class="mono label">View</span>
+      <button class="seg" id="v-client" aria-pressed="true">What the client sees</button>
+      <button class="seg" id="v-build" aria-pressed="false">What happens underneath</button>
+    </div>
+  </header>
+
+  <div class="work">
+    <!-- ================= THE TOOL ================= -->
+    <div class="tool">
+      <div class="sparkles" id="sparkles" aria-hidden="true"></div>
+      <div class="pop" id="pop" role="status" aria-live="polite" hidden>
+        <svg class="ic" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <circle cx="16" cy="16" r="14" stroke="currentColor" stroke-width="2"/>
+          <path d="M10 16.4 14.2 20.5 22 12.4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div>
+          <b id="pop-title">Your scope is ready</b>
+          <p id="pop-msg"></p>
+        </div>
+        <button class="x" id="pop-x" type="button" aria-label="Close this message">&times;</button>
+      </div>
+
+      <div class="tool-head">
+        <div class="row">
+          <span class="mono count" id="count">01 / 04</span>
+          <span class="what" id="what">Project type</span>
+        </div>
+        <div class="rail"><i id="rail"></i></div>
+      </div>
+
+      <!-- STEP 1 -->
+      <section class="pane" id="p1">
+        <h2 class="q display">What are you building?</h2>
+        <p class="hint">Pick the closest one. You can change it later.</p>
+        <div class="cards" id="types"></div>
+        <div class="nav">
+          <span></span>
+          <button class="btn" id="n1" disabled>Continue</button>
+        </div>
+      </section>
+
+      <!-- STEP 2 -->
+      <section class="pane" id="p2" hidden>
+        <h2 class="q display">Describe it in your own words.</h2>
+        <p class="hint">Plain language is fine. Say what the site has to do for your customers, not what it should be built with.</p>
+        <div class="examples" id="examples"></div>
+        <textarea id="brief" maxlength="1500" placeholder="We make curtains to order. Customers should be able to measure their window, see a price, and send the order to us on WhatsApp."></textarea>
+        <div class="counter"><span id="chars">0</span> / 1500</div>
+        <div class="nav">
+          <button class="btn ghost" data-back="1">Back</button>
+          <button class="btn" id="n2" disabled>Continue</button>
+        </div>
+      </section>
+
+      <!-- STEP 3 -->
+      <section class="pane" id="p3" hidden>
+        <h2 class="q display">Here's what I understood.</h2>
+        <p class="hint">Untick anything you don't need, tick anything I missed. This is the part that decides the price, so it's worth thirty seconds.</p>
+        <div id="groups"></div>
+        <p class="always">Always included: <b id="always"></b></p>
+        <div class="nav">
+          <button class="btn ghost" data-back="2">Back</button>
+          <button class="btn" id="n3">Continue</button>
+        </div>
+      </section>
+
+      <!-- STEP 4 -->
+      <section class="pane" id="p4" hidden>
+        <h2 class="q display">Two practical things.</h2>
+        <p class="hint">Timing and content are the two factors that move a quote most, and the two people forget to mention.</p>
+
+        <div class="field">
+          <span class="mono">When do you need it live?</span>
+          <div class="opts" id="o-time"></div>
+        </div>
+        <div class="field">
+          <span class="mono">Who writes the words and supplies the photos?</span>
+          <div class="opts" id="o-content"></div>
+        </div>
+        <div class="field">
+          <span class="mono">Where do I send it?</span>
+          <div class="pair">
+            <input type="text" id="name" placeholder="Your name" autocomplete="name">
+            <input type="email" id="email" placeholder="Email address" autocomplete="email">
+          </div>
+        </div>
+
+        <div class="nav">
+          <button class="btn ghost" data-back="3">Back</button>
+          <button class="btn" id="n4">See the estimate</button>
+        </div>
+      </section>
+
+      <!-- RESULT -->
+      <section class="pane" id="p5" hidden>
+        <div class="result-top">
+          <h2 class="q display" id="r-title">Your project, scoped.</h2>
+        </div>
+
+        <div class="money" id="moneyblock"></div>
+
+        <div class="cols">
+          <div>
+            <h3>What's included</h3>
+            <ul id="r-scope"></ul>
+          </div>
+          <div>
+            <h3>Not included</h3>
+            <ul id="r-excl">
+              <li>Domain and hosting fees, paid yearly to the provider</li>
+              <li>Paid plugins, stock photos or premium fonts</li>
+              <li>Logo and brand design</li>
+              <li>Changes after handover, which I quote separately</li>
+            </ul>
+            <h3 style="margin-top:18px">Assumptions</h3>
+            <ul id="r-assume"></ul>
+          </div>
+        </div>
+
+        <div class="nav" style="flex-wrap:wrap">
+          <div class="pricemode">
+            <span class="label">Result shows</span>
+            <button class="seg" id="m-range" aria-pressed="true">A price range</button>
+            <button class="seg" id="m-scope" aria-pressed="false">Scope only</button>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <button class="btn ghost" id="restart">Start again</button>
+            <button class="btn" id="send">Send this to Hardik</button>
+          </div>
+        </div>
+        <p class="note" id="sendnote" hidden><b>Prototype.</b> In the real thing this writes the brief to D1, emails you through Resend, and shows the client a confirmation.</p>
+      </section>
+    </div>
+
+    <!-- ================= X-RAY ================= -->
+    <aside class="xray">
+      <div class="xcard">
+        <span class="mono">Step 02 output</span>
+        <p class="cap">The only place a model runs. Free text in, a structured feature list out. Here a keyword matcher stands in for it.</p>
+        <pre id="x-extract">waiting for a description…</pre>
+      </div>
+
+      <div class="xcard">
+        <span class="mono">Pricing, in code</span>
+        <p class="cap">The model never sees a number. Ticked features map to hour bands in a table, and the table does the arithmetic. Same inputs, same answer, every time.</p>
+        <table class="sum"><thead><tr><th>Line</th><th>Hours</th></tr></thead><tbody id="x-rows"></tbody></table>
+        <p class="note">Rate and bands are placeholders. Yours live in one object at the top of the file.</p>
+      </div>
+
+      <div class="xcard">
+        <span class="mono">What lands in your inbox</span>
+        <p class="cap">The real product. A brief you can read in twenty seconds and reply to properly.</p>
+        <pre id="x-brief">waiting…</pre>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+/* ------------------------------------------------------------------
+   Everything below stands in for what the Worker would do.
+   RATE and the h:[min,max] bands are the only numbers that set price.
+   ------------------------------------------------------------------ */
+const RATE = 1200; // placeholder, rupees per hour, never shown to the client
+
+const F = {
+  home:       { label: "Home page",                  group: "Pages",        h: [6, 10] },
+  about:      { label: "About page",                 group: "Pages",        h: [3, 5] },
+  services:   { label: "Services page",              group: "Pages",        h: [4, 7] },
+  contact:    { label: "Contact page and form",      group: "Pages",        h: [4, 6] },
+  gallery:    { label: "Photo gallery",              group: "Pages",        h: [5, 9] },
+  blog:       { label: "Blog or news",               group: "Pages",        h: [8, 14] },
+  reviews:    { label: "Reviews and testimonials",   group: "Pages",        h: [4, 7] },
+  catalogue:  { label: "Product catalogue",          group: "Features",     h: [14, 24] },
+  cart:       { label: "Cart and checkout",          group: "Features",     h: [16, 28] },
+  booking:    { label: "Booking calendar",           group: "Features",     h: [18, 30] },
+  calc:       { label: "Measurement price calculator", group: "Features",   h: [12, 22] },
+  accounts:   { label: "Customer accounts",          group: "Features",     h: [14, 24] },
+  admin:      { label: "Admin dashboard",            group: "Features",     h: [20, 36] },
+  cms:        { label: "Edit the content yourself",  group: "Features",     h: [12, 20] },
+  search:     { label: "Search and filters",         group: "Features",     h: [8, 14] },
+  delivery:   { label: "Delivery charges and rules", group: "Features",     h: [6, 10] },
+  bilingual:  { label: "English and Gujarati",       group: "Features",     h: [10, 18] },
+  pay:        { label: "Online payments",            group: "Integrations", h: [8, 14] },
+  whatsapp:   { label: "WhatsApp ordering",          group: "Integrations", h: [3, 6] },
+  seo:        { label: "SEO setup",                  group: "Integrations", h: [6, 10] },
+  analytics:  { label: "Analytics",                  group: "Integrations", h: [2, 4] },
+  responsive: { label: "Phone and tablet build",     group: "Always",       h: [6, 10], always: true },
+  testing:    { label: "Testing and fixes",          group: "Always",       h: [5, 9],  always: true },
+  deploy:     { label: "Deploy and handover",        group: "Always",       h: [4, 6],  always: true }
+};
+const ALWAYS = Object.keys(F).filter(k => F[k].always);
+
+const TYPES = [
+  { id: "landing",  name: "Landing page",     desc: "One page, one offer, one call to action", base: ["home", "contact", "seo"] },
+  { id: "business", name: "Business website", desc: "A few pages. Who you are, what you do, how to reach you", base: ["home", "about", "services", "contact", "seo"] },
+  { id: "store",    name: "Online store",     desc: "Products, cart, payments, orders", base: ["home", "catalogue", "cart", "pay", "contact", "seo"] },
+  { id: "app",      name: "Web app",          desc: "Accounts, dashboards, logic of your own", base: ["home", "accounts", "admin", "contact"] },
+  { id: "unsure",   name: "Not sure yet",     desc: "Describe it and I'll work out the shape", base: ["home", "contact"] }
+];
+
+/* Stand-in for the extraction step: phrase -> features. */
+const RULES = [
+  { re: /\b(shops?|stores?|sell(ing)?|products?|catalogues?|catalogs?|orders?|stock)\b/i, add: ["catalogue"] },
+  { re: /\b(cart|checkout|basket|buy online)\b/i, add: ["cart"] },
+  { re: /\b(pay|pays|paying|payments?|upi|razorpay|stripe|deposit|advance|card)\b/i, add: ["pay"] },
+  { re: /\b(book|books|booking|appointments?|slots?|schedule|reservations?|table)\b/i, add: ["booking"] },
+  { re: /\b(measure|measures|measurements?|sizes?|dimensions?|custom size|calculator|calculate|quote|quotation|estimate)\b/i, add: ["calc"] },
+  { re: /\b(log ?in|accounts?|sign ?up|register|members?|portal|profile)\b/i, add: ["accounts"] },
+  { re: /\b(dashboards?|admin|back ?office|manage orders|panel)\b/i, add: ["admin"] },
+  { re: /\b(update (it )?myself|edit (it )?myself|change the text|cms|add products myself|manage content)\b/i, add: ["cms"] },
+  { re: /\b(blogs?|news|articles?|updates)\b/i, add: ["blog"] },
+  { re: /\b(gallery|galleries|photos?|photographs?|images?|pictures?|work samples)\b/i, add: ["gallery"] },
+  { re: /\b(gujarati|hindi|bilingual|two languages|local language|regional language)\b/i, add: ["bilingual"] },
+  { re: /\b(whats ?app)\b/i, add: ["whatsapp"] },
+  { re: /\b(delivery|shipping|courier|pin ?code)\b/i, add: ["delivery"] },
+  { re: /\b(search|filters?|sort by)\b/i, add: ["search"] },
+  { re: /\b(reviews?|testimonials?|ratings?|feedback)\b/i, add: ["reviews"] },
+  { re: /\b(google|seo|rank(ing)?|found online|search results)\b/i, add: ["seo"] },
+  { re: /\b(doctors?|clinic|dentist|team|staff|about us|our story)\b/i, add: ["about"] },
+  { re: /\b(services?|treatments?|what we do)\b/i, add: ["services"] },
+  { re: /\b(enquir(y|ies)|inquir(y|ies)|contact us|get in touch)\b/i, add: ["contact"] }
+];
+
+const EXAMPLES = [
+  "We make curtains to order in Rajkot. Customers measure their window, see a price, and send the order on WhatsApp. Needs Gujarati.",
+  "Dental clinic. Patients book appointments online, read about our doctors, and pay a deposit to hold the slot.",
+  "I sell handmade pottery. A catalogue with photos, delivery charges by pin code, and I want to add new products myself."
+];
+
+/* want: the longest the client said they'd accept, in weeks. Used to tell
+   them honestly when their deadline is tighter than their scope. */
+const TIMES = [
+  { id: "relaxed", label: "No rush, 2-3 months", mult: 0.95, want: 12, note: "a relaxed schedule" },
+  { id: "normal",  label: "Normal, 4-8 weeks",   mult: 1.00, want: 8,  note: "a normal schedule" },
+  { id: "soon",    label: "Soon, 2-4 weeks",     mult: 1.12, want: 4,  note: "a short schedule" },
+  { id: "urgent",  label: "Urgent",              mult: 1.25, want: 2,  note: "an urgent schedule, which carries a premium" }
+];
+const CONTENT = [
+  { id: "have", label: "I have everything ready", mult: 1.00, note: "you supply all text and photos" },
+  { id: "some", label: "Some of it",              mult: 1.08, note: "you supply most text and photos" },
+  { id: "help", label: "I need help with it",     mult: 1.18, note: "I write the copy and source images" }
+];
+
+/* ---------------- state ---------------- */
+const S = { step: 1, type: null, text: "", picked: new Set(), found: new Set(), hits: [], time: "normal", content: "have", name: "", email: "", priceMode: "range" };
+
+const $ = id => document.getElementById(id);
+const inr = n => "₹" + (Math.round(n / 5000) * 5000).toLocaleString("en-IN");
+const TICK = '<span class="box"><svg viewBox="0 0 12 12" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6.3 4.7 9 10 3.4"/></svg></span>';
+const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* Wrap each word in its own span so a heading can reveal word by word.
+   Walks text nodes only, so the <br> in the page title survives. */
+function splitWords(el) {
+  if (el.dataset.split) return;
+  const out = [];
+  let i = 0;
+  [...el.childNodes].forEach(node => {
+    if (node.nodeType !== 3) { out.push(node.cloneNode(true)); return; }
+    node.textContent.split(/(\s+)/).forEach(tok => {
+      if (!tok) return;
+      if (!tok.trim()) { out.push(document.createTextNode(tok)); return; }
+      const s = document.createElement("span");
+      s.textContent = tok;
+      s.style.setProperty("--i", i++);
+      out.push(s);
+    });
+  });
+  el.replaceChildren(...out);
+  el.dataset.split = "1";
+}
+document.querySelectorAll("h1.display, .q").forEach(splitWords);
+document.querySelector("h1.display").classList.add("anim-words");
+
+/* Restart an animation that has already played. */
+function replay(el, cls) {
+  if (!el || reduced()) return;
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+}
+
+/* ---------------- step 1 ---------------- */
+$("types").innerHTML = TYPES.map(t =>
+  `<button class="card" data-type="${t.id}" aria-pressed="false"><b>${t.name}</b><span>${t.desc}</span></button>`
+).join("");
+$("types").addEventListener("click", e => {
+  const b = e.target.closest("[data-type]");
+  if (!b) return;
+  S.type = b.dataset.type;
+  [...$("types").children].forEach(c => c.setAttribute("aria-pressed", String(c === b)));
+  $("n1").disabled = false;
+});
+
+/* ---------------- step 2 ---------------- */
+$("examples").innerHTML = EXAMPLES.map((t, i) => `<button class="ex" data-ex="${i}">${t.split(".")[0]}.</button>`).join("");
+/* Typing the example in, rather than pasting it, is the one piece of
+   decoration here that is also useful: it shows the box filling the way a
+   client fills it. Any real keystroke cancels it. */
+let typer = null;
+function typeInto(el, text) {
+  clearInterval(typer);
+  const done = () => { clearInterval(typer); typer = null; };
+  if (reduced()) { el.value = text; el.dispatchEvent(new Event("input")); return; }
+  el.value = "";
+  let i = 0;
+  typer = setInterval(() => {
+    i = Math.min(text.length, i + 2);
+    el.value = text.slice(0, i);
+    el.dispatchEvent(new Event("input"));
+    if (i >= text.length) done();
+  }, 16);
+}
+$("examples").addEventListener("click", e => {
+  const b = e.target.closest("[data-ex]");
+  if (!b) return;
+  typeInto($("brief"), EXAMPLES[+b.dataset.ex]);
+  $("brief").focus();
+});
+$("brief").addEventListener("keydown", () => { clearInterval(typer); typer = null; });
+$("brief").addEventListener("input", e => {
+  S.text = e.target.value;
+  $("chars").textContent = S.text.length;
+  $("n2").disabled = S.text.trim().length < 12;
+});
+
+/* ---------------- extraction ---------------- */
+function extract() {
+  const base = TYPES.find(t => t.id === S.type).base;
+  const found = new Set(base);
+  const hits = base.map(id => ({ feature: id, from: "project type" }));
+  RULES.forEach(r => {
+    const m = S.text.match(r.re);
+    if (!m) return;
+    r.add.forEach(id => {
+      if (!found.has(id)) { found.add(id); hits.push({ feature: id, from: '"' + m[0] + '"' }); }
+    });
+  });
+  S.found = found;
+  S.hits = hits;
+  S.picked = new Set(found);
+}
+
+/* ---------------- step 3 ---------------- */
+function paintGroups() {
+  const order = ["Pages", "Features", "Integrations"];
+  const extras = Object.keys(F).filter(k => !F[k].always);
+  $("groups").innerHTML = order.map(g => {
+    const items = extras.filter(k => F[k].group === g);
+    if (!items.length) return "";
+    return `<div class="group"><span class="mono">${g}</span><div class="chips">` + items.map((k, i) => {
+      const on = S.picked.has(k);
+      const neu = S.found.has(k) && !TYPES.find(t => t.id === S.type).base.includes(k);
+      return `<button class="chip${neu ? " isnew" : ""}" data-f="${k}" aria-pressed="${on}" style="--i:${i}">${TICK}${F[k].label}</button>`;
+    }).join("") + "</div></div>";
+  }).join("");
+  $("always").textContent = ALWAYS.map(k => F[k].label.toLowerCase()).join(", ");
+}
+$("groups").addEventListener("click", e => {
+  const b = e.target.closest("[data-f]");
+  if (!b) return;
+  const k = b.dataset.f;
+  if (S.picked.has(k)) S.picked.delete(k); else S.picked.add(k);
+  b.setAttribute("aria-pressed", String(S.picked.has(k)));
+  paintXray();
+});
+
+/* ---------------- step 4 ---------------- */
+function paintOpts(el, list, key) {
+  $(el).innerHTML = list.map(o => `<button class="opt" data-v="${o.id}" aria-pressed="${S[key] === o.id}">${o.label}</button>`).join("");
+}
+/* Bound once. Re-running paintOpts on restart replaces the buttons but not
+   this listener, so binding inside it would stack a duplicate every time. */
+function bindOpts(el, key) {
+  $(el).addEventListener("click", e => {
+    const b = e.target.closest("[data-v]");
+    if (!b) return;
+    S[key] = b.dataset.v;
+    [...$(el).children].forEach(c => c.setAttribute("aria-pressed", String(c === b)));
+    paintXray();
+  });
+}
+paintOpts("o-time", TIMES, "time");
+paintOpts("o-content", CONTENT, "content");
+bindOpts("o-time", "time");
+bindOpts("o-content", "content");
+$("name").addEventListener("input", e => { S.name = e.target.value; paintXray(); });
+$("email").addEventListener("input", e => { S.email = e.target.value; paintXray(); });
+
+/* ---------------- the sums ---------------- */
+function quote() {
+  const ids = [...S.picked].concat(ALWAYS);
+  let lo = 0, hi = 0;
+  ids.forEach(k => { lo += F[k].h[0]; hi += F[k].h[1]; });
+  const t = TIMES.find(x => x.id === S.time), c = CONTENT.find(x => x.id === S.content);
+  const mult = t.mult * c.mult;
+  const wLo = Math.max(2, Math.ceil(lo / 30));
+  const wHi = Math.max(wLo + 1, Math.ceil(hi / 18));
+  const rush = S.time === "urgent" ? 0.7 : S.time === "soon" ? 0.85 : 1;
+  return {
+    ids, lo, hi, mult, t, c,
+    low: lo * RATE * mult, high: hi * RATE * mult,
+    wLo: Math.max(1, Math.round(wLo * rush)), wHi: Math.max(2, Math.round(wHi * rush))
+  };
+}
+
+/* ---------------- result ---------------- */
+function paintResult() {
+  const q = quote();
+  /* The money block is rebuilt wholesale below, because the two modes are
+     different elements, not the same element with different text. Nothing
+     above may reach for #r-range: after the first paint it no longer exists. */
+  $("r-scope").innerHTML = [...S.picked].map((k, i) => `<li style="--i:${i}"><b>${F[k].label}</b></li>`).join("")
+    + `<li style="--i:${S.picked.size}">${ALWAYS.map(k => F[k].label.toLowerCase()).join(", ")}</li>`;
+  $("r-assume").innerHTML = [
+    `Built on ${q.t.note}`,
+    q.c.note.charAt(0).toUpperCase() + q.c.note.slice(1),
+    "One round of revisions at each stage",
+    "Payment in three parts: start, midpoint, handover"
+  ].map((x, i) => `<li style="--i:${i}">${x}</li>`).join("");
+  [...document.querySelectorAll("#r-excl li")].forEach((li, i) => li.style.setProperty("--i", i));
+  /* Say so when the deadline and the scope disagree, rather than quietly
+     charging a rush premium for a date the scope cannot hit. */
+  const tight = q.wHi > q.t.want
+    ? `<div class="clash">This scope runs to about ${q.wHi} weeks, longer than the ${q.t.label.split(", ")[1] || "window"} you picked. We can hit your date by trimming the list, or take the extra time. Worth five minutes on a call.</div>`
+    : "";
+
+  /* The label goes ABOVE the figure, not under it. A caveat printed below a
+     48px number is read second, if at all, and by then the number has
+     already landed as "the price". */
+  $("moneyblock").innerHTML = (S.priceMode === "scope"
+    ? `<div class="qlabel">No price yet</div>
+       <p class="scope-only"><b>${q.wLo} to ${q.wHi} weeks</b> of work, on the scope below. I'll read it properly and send you a figure at ${S.email || "your email"} within one working day.</p>`
+    : `<div class="qlabel">Estimate, not a quote</div>
+       <div class="fig">${inr(q.low)} – ${inr(q.high)}</div>
+       <div class="sub">Based on the ${S.picked.size} things you ticked, at ${q.wLo} to ${q.wHi} weeks.
+       The firm price comes after we have talked it through, and it can move either way.</div>`) + tight;
+
+  countUp($("moneyblock").querySelector(".fig"), q.low, q.high);
+}
+
+/* The figure is the moment the whole flow builds to, so it counts up rather
+   than appearing. inr() rounds to the nearest 5,000, which turns the count
+   into an odometer instead of a blur of digits. */
+function countUp(el, lo, hi) {
+  if (!el) return;
+  if (reduced()) { el.textContent = inr(lo) + " – " + inr(hi); return; }
+  const t0 = performance.now(), DUR = 850;
+  const frame = now => {
+    const t = Math.min(1, (now - t0) / DUR);
+    const e = 1 - Math.pow(1 - t, 4);
+    el.textContent = inr(lo * e) + " – " + inr(hi * e);
+    if (t < 1) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+/* ---------------- x-ray ---------------- */
+function paintXray() {
+  const typeName = S.type ? TYPES.find(t => t.id === S.type).name : "—";
+  $("x-extract").textContent = S.hits.length
+    ? JSON.stringify({ features: S.hits.map(h => ({ id: h.feature, matched: h.from })) }, null, 1)
+    : "waiting for a description…";
+
+  if (!S.hits.length) { $("x-rows").innerHTML = ""; $("x-brief").textContent = "waiting…"; return; }
+
+  const q = quote();
+  $("x-rows").innerHTML = q.ids.map(k =>
+    `<tr><td>${F[k].label}</td><td>${F[k].h[0]}–${F[k].h[1]}</td></tr>`
+  ).join("")
+    + `<tr class="mul"><td>× ${q.t.label.split(",")[0].toLowerCase()} &amp; content</td><td>×${q.mult.toFixed(2)}</td></tr>`
+    + `<tr class="tot"><td>${q.lo}–${q.hi} h × ₹${RATE}</td><td>${inr(q.low)}–${inr(q.high)}</td></tr>`;
+
+  $("x-brief").textContent =
+`from:    ${S.name || "(name)"} <${S.email || "(email)"}>
+type:    ${typeName}
+timeline: ${TIMES.find(t => t.id === S.time).label}
+content: ${CONTENT.find(c => c.id === S.content).label}
+
+in their words:
+"${(S.text || "").slice(0, 150)}${S.text.length > 150 ? "…" : ""}"
+
+confirmed scope (${S.picked.size}):
+${[...S.picked].map(k => "  • " + F[k].label).join("\n")}
+
+your range: ${inr(q.low)} – ${inr(q.high)}  (${q.lo}–${q.hi} h)
+            estimate only — not quoted to the client as final`;
+}
+
+/* ---------------- navigation ---------------- */
+const WHAT = ["Project type", "Your description", "Confirm the scope", "Timing and content", "Your estimate"];
+function go(n) {
+  const forward = n >= S.step;
+  S.step = n;
+  for (let i = 1; i <= 5; i++) $("p" + i).hidden = (i !== n);
+  $("count").textContent = n > 4 ? "Done" : "0" + n + " / 04";
+  $("what").textContent = WHAT[n - 1];
+  $("rail").style.width = Math.min(100, n * 25) + "%";
+
+  const pane = $("p" + n);
+  pane.classList.remove("anim-fwd", "anim-back");
+  replay(pane, forward ? "anim-fwd" : "anim-back");
+  replay(pane.querySelector(".q"), "anim-words");
+
+  document.querySelector(".tool").scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "nearest" });
+}
+/* ---------------- the arrival ---------------- */
+let popTimer = null;
+/* Placed in a ring around the card rather than scattered over the panel:
+   a sparkle behind an opaque white card is a sparkle nobody sees. */
+function sparkle() {
+  const host = $("sparkles");
+  host.replaceChildren();
+  if (reduced()) return;
+
+  const card = $("pop").getBoundingClientRect();
+  const tool = document.querySelector(".tool").getBoundingClientRect();
+  const cx = card.left - tool.left + card.width / 2;
+  const cy = card.top - tool.top + card.height / 2;
+  const colours = ["var(--accent)", "var(--ink)", "var(--accent)", "var(--ok)"];
+  const N = 18;
+
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+    const rx = (card.width / 2) * (0.78 + Math.random() * 0.4);
+    const ry = (card.height / 2) * (0.9 + Math.random() * 0.9);
+    const s = document.createElement("i");
+    s.className = "spark";
+    s.style.left = Math.round(cx + Math.cos(a) * rx) + "px";
+    s.style.top = Math.round(cy + Math.sin(a) * ry) + "px";
+    s.style.setProperty("--sz", (7 + Math.random() * 11).toFixed(0) + "px");
+    s.style.setProperty("--d", (0.08 + Math.random() * 0.4).toFixed(2) + "s");
+    s.style.setProperty("--r", (Math.random() * 140 - 70).toFixed(0) + "deg");
+    s.style.setProperty("--c", colours[i % colours.length]);
+    host.appendChild(s);
+  }
+  setTimeout(() => host.replaceChildren(), 2000);
+}
+
+function hidePop(now) {
+  clearTimeout(popTimer);
+  const pop = $("pop");
+  if (pop.hidden) return;
+  if (now || reduced()) { pop.hidden = true; pop.classList.remove("in", "out"); return; }
+  pop.classList.remove("in");
+  pop.classList.add("out");
+  setTimeout(() => { pop.hidden = true; pop.classList.remove("out"); }, 400);
+}
+
+function showPop(q) {
+  const pop = $("pop");
+  clearTimeout(popTimer);
+  /* Unhide BEFORE writing the text. A live region that is still hidden when
+     its content changes is not announced by most screen readers. */
+  pop.hidden = false;
+  pop.classList.remove("out");
+  $("pop-title").textContent = "Your scope is ready";
+  $("pop-msg").textContent = S.priceMode === "scope"
+    ? `${S.picked.size} things, about ${q.wLo} to ${q.wHi} weeks. I'll read it properly and send you a figure.`
+    : `${S.picked.size} things, about ${q.wLo} to ${q.wHi} weeks. It's an estimate to work from, not a final quote.`;
+  replay(pop, "in");
+  sparkle();
+  /* Long enough to read twice, short enough not to sit on the page. The
+     permanent caveat stays in the result below once this has gone. */
+  popTimer = setTimeout(() => hidePop(), 7000);
+}
+$("pop-x").addEventListener("click", () => hidePop());
+
+$("n1").addEventListener("click", () => go(2));
+$("n2").addEventListener("click", () => { extract(); paintGroups(); paintXray(); go(3); });
+$("n3").addEventListener("click", () => go(4));
+$("n4").addEventListener("click", () => { paintResult(); paintXray(); go(5); showPop(quote()); });
+document.querySelectorAll("[data-back]").forEach(b => b.addEventListener("click", () => { hidePop(true); go(+b.dataset.back); }));
+$("restart").addEventListener("click", () => {
+  S.type = null; S.text = ""; S.picked = new Set(); S.found = new Set(); S.hits = [];
+  S.time = "normal"; S.content = "have"; S.name = ""; S.email = "";
+  $("brief").value = ""; $("chars").textContent = "0"; $("name").value = ""; $("email").value = "";
+  [...$("types").children].forEach(c => c.setAttribute("aria-pressed", "false"));
+  $("n1").disabled = true; $("n2").disabled = true;
+  paintOpts("o-time", TIMES, "time"); paintOpts("o-content", CONTENT, "content");
+  $("sendnote").hidden = true;
+  hidePop(true);
+  paintXray(); go(1);
+});
+$("send").addEventListener("click", () => { $("sendnote").hidden = false; });
+
+/* price mode */
+function mode(m) {
+  S.priceMode = m;
+  $("m-range").setAttribute("aria-pressed", String(m === "range"));
+  $("m-scope").setAttribute("aria-pressed", String(m === "scope"));
+  if (S.step === 5) paintResult();
+}
+$("m-range").addEventListener("click", () => mode("range"));
+$("m-scope").addEventListener("click", () => mode("scope"));
+
+/* view switch */
+function view(v) {
+  document.body.dataset.view = v;
+  $("v-client").setAttribute("aria-pressed", String(v === "client"));
+  $("v-build").setAttribute("aria-pressed", String(v === "build"));
+  if (v !== "build") return;
+  document.querySelectorAll(".xray .xcard").forEach((c, i) => {
+    c.style.setProperty("--i", i);
+    replay(c, "xin");
+  });
+}
+$("v-client").addEventListener("click", () => view("client"));
+$("v-build").addEventListener("click", () => view("build"));
+
+paintXray();
+</script>
+</body>
+</html>
