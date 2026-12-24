@@ -34,7 +34,7 @@ export function adminPage(email, isDev = false) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Enquiries — Hardik Ajmeriya</title>
+<title>Admin — Hardik Ajmeriya</title>
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" type="image/png" href="/favicon-32x32.png" sizes="32x32">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
@@ -160,6 +160,20 @@ export function adminPage(email, isDev = false) {
   .actions{display:flex;gap:10px;align-items:center;margin-top:18px;flex-wrap:wrap}
   .saved{color:var(--accent2);font-size:13px;opacity:0;transition:opacity .3s}
   .saved.on{opacity:1}
+
+  /* ---- enquiries / estimates switch ---- */
+  .tabs{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:3px;background:#fff}
+  .tab{border:none;background:none;border-radius:7px;padding:7px 14px;font-size:13px;font-weight:600;cursor:pointer;color:var(--muted)}
+  .tab.on{background:var(--ink);color:var(--paper)}
+  .tab .n{font-family:'JetBrains Mono',monospace;font-size:11px;margin-left:6px;opacity:.7}
+  .lines{list-style:none;border:1px solid var(--line);border-radius:10px;margin-bottom:20px}
+  .lines li{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:14px}
+  .lines li:last-child{border-bottom:none}
+  .lines li.tot{font-weight:700;background:var(--paper)}
+  .lines .amt{font-family:'JetBrains Mono',monospace;font-size:13px;white-space:nowrap}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:20px}
+  .chip{border:1px solid var(--line);border-radius:99px;padding:4px 10px;font-size:12.5px;background:#fff}
+  .pkg{font-weight:600;text-transform:capitalize}
 </style>
 </head>
 <body>
@@ -168,8 +182,12 @@ ${devBanner}
 
 <header>
   <div class="bar">
-    <h1 class="display">Enquiries</h1>
-    <a class="btn" href="/api/admin/export.csv">Export CSV</a>
+    <h1 class="display">Admin</h1>
+    <div class="tabs" role="tablist" aria-label="What to show">
+      <button class="tab on" role="tab" aria-selected="true" data-mode="enquiries">Enquiries</button>
+      <button class="tab" role="tab" aria-selected="false" data-mode="estimates">Estimates</button>
+    </div>
+    <a class="btn" href="/api/admin/export.csv" id="csv">Export CSV</a>
     <a class="btn" href="/" target="_blank" rel="noopener">View site</a>
     <div class="spacer"></div>
     <div class="who">${safeEmail}</div>
@@ -186,18 +204,7 @@ ${devBanner}
 
   <div class="tablewrap">
     <table>
-      <thead>
-        <tr>
-          <th class="sortable" data-sort="created_at">Received</th>
-          <th class="sortable" data-sort="name">Name</th>
-          <th>Company</th>
-          <th>Project</th>
-          <th class="sortable" data-sort="budget">Budget</th>
-          <th>Timeline</th>
-          <th class="sortable" data-sort="status">Status</th>
-          <th>Follow up</th>
-        </tr>
-      </thead>
+      <thead id="thead"></thead>
       <tbody id="rows"><tr><td colspan="8" class="empty">Loading…</td></tr></tbody>
     </table>
   </div>
@@ -213,8 +220,49 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
 const STATUSES = ['new','replied','won','lost','archived'];
 const FLOW = ['new','replied','won','lost'];
 
-let state = { items: [], counts: {}, status: '', q: '', selected: null,
+let state = { mode: 'enquiries', items: [], counts: {}, status: '', q: '', selected: null,
               sort: 'created_at', dir: 'desc' };
+
+const inr = n => '₹' + Number(n || 0).toLocaleString('en-IN');
+const waLink = phone => {
+  const d = String(phone || '').replace(/\D/g, '');
+  return 'https://wa.me/' + (d.length === 10 ? '91' + d : d);
+};
+
+/* Column sets for the two views. */
+const HEADS = {
+  enquiries: [['created_at','Received',1],['name','Name',1],['','Company'],['','Project'],['budget','Budget',1],['','Timeline'],['status','Status',1],['','Follow up']],
+  estimates: [['created_at','Received',1],['name','Name',1],['','Business'],['package','Package',1],['total','Estimate',1],['status','Status',1],['','Follow up']],
+};
+
+function renderHead() {
+  const th = HEADS[state.mode].map(([k, label, sortable]) =>
+    '<th' + (sortable ? ' class="sortable" data-sort="' + k + '"' : '') + '>' + label + '</th>').join('');
+  document.getElementById('thead').innerHTML = '<tr>' + th + '</tr>';
+  document.querySelectorAll('th.sortable').forEach(th => th.onclick = () => {
+    const key = th.dataset.sort;
+    state.dir = state.sort === key && state.dir === 'desc' ? 'asc' : 'desc';
+    state.sort = key;
+    renderRows();
+  });
+  document.getElementById('q').placeholder = state.mode === 'enquiries'
+    ? 'Search name, email, company or brief…'
+    : 'Search name, phone, business or description…';
+  document.getElementById('csv').style.display = state.mode === 'enquiries' ? '' : 'none';
+}
+
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  if (state.mode === t.dataset.mode) return;
+  state.mode = t.dataset.mode;
+  state.status = ''; state.q = ''; document.getElementById('q').value = '';
+  state.sort = 'created_at'; state.dir = 'desc';
+  document.querySelectorAll('.tab').forEach(x => {
+    x.classList.toggle('on', x === t); x.setAttribute('aria-selected', String(x === t));
+  });
+  closeDrawer();
+  renderHead();
+  load();
+});
 
 const fmt = iso => {
   if (!iso) return '—';
@@ -234,11 +282,13 @@ async function load() {
   if (state.status) p.set('status', state.status);
   if (state.q) p.set('q', state.q);
   let res;
-  try { res = await fetch('/api/admin/enquiries?' + p, { headers:{accept:'application/json'} }); }
+  try { res = await fetch('/api/admin/' + state.mode + '?' + p, { headers:{accept:'application/json'} }); }
   catch { return showError('Could not reach the API. Is <code>npm run dev:api</code> running?'); }
-  if (!res.ok) return showError('The API returned ' + res.status + '.');
+  if (!res.ok) return showError(res.status === 500 && state.mode === 'estimates'
+    ? 'The estimates table is missing. Run <code>npm run db:migrate</code>.'
+    : 'The API returned ' + res.status + '.');
   const data = await res.json();
-  state.items = data.enquiries;
+  state.items = data[state.mode] || [];
   state.counts = data.counts || {};
   renderTracker();
   renderRows();
@@ -246,7 +296,7 @@ async function load() {
 
 function showError(msg) {
   document.getElementById('rows').innerHTML =
-    '<tr><td colspan="8" class="empty">' + msg + '</td></tr>';
+    '<tr><td colspan="' + HEADS[state.mode].length + '" class="empty">' + msg + '</td></tr>';
 }
 
 function renderTracker() {
@@ -278,6 +328,9 @@ function renderTracker() {
 function sorted(items) {
   const { sort, dir } = state;
   return [...items].sort((a,b) => {
+    if (typeof a[sort] === 'number' && typeof b[sort] === 'number') {
+      return (a[sort] - b[sort]) * (dir === 'asc' ? 1 : -1);
+    }
     const A = (a[sort] ?? '').toString().toLowerCase();
     const B = (b[sort] ?? '').toString().toLowerCase();
     return (A < B ? -1 : A > B ? 1 : 0) * (dir === 'asc' ? 1 : -1);
@@ -287,10 +340,30 @@ function sorted(items) {
 function renderRows() {
   const tb = document.getElementById('rows');
   if (!state.items.length) {
-    tb.innerHTML = \`<tr><td colspan="8" class="empty">
-      No enquiries\${state.status || state.q ? ' match this filter' : ' yet'}.
-      \${state.status || state.q ? '' : '<br><br>Submit the contact form, or seed a row — see ADMIN.md.'}
+    tb.innerHTML = \`<tr><td colspan="\${HEADS[state.mode].length}" class="empty">
+      No \${state.mode}\${state.status || state.q ? ' match this filter' : ' yet'}.
+      \${state.status || state.q ? '' : state.mode === 'enquiries'
+        ? '<br><br>Submit the contact form, or seed a row — see ADMIN.md.'
+        : '<br><br>They appear here when someone sends a result from /estimate.'}
     </td></tr>\`;
+    return;
+  }
+  const followCell = e => e.follow_up_on
+    ? (overdue(e.follow_up_on) ? '<span class="flag">⚑ '+esc(e.follow_up_on)+'</span>'
+                               : '<span class="sub">'+esc(e.follow_up_on)+'</span>')
+    : '<span class="sub">—</span>';
+  if (state.mode === 'estimates') {
+    tb.innerHTML = sorted(state.items).map(e => \`
+      <tr data-id="\${e.id}">
+        <td class="nowrap sub">\${fmtShort(e.created_at)}</td>
+        <td><div class="nm">\${esc(e.name)}</div><div class="sub">\${esc(e.phone)}</div></td>
+        <td><div>\${esc(e.business || '—')}</div><div class="sub">\${esc(e.business_type || '')}</div></td>
+        <td class="pkg">\${esc(e.package)}</td>
+        <td class="nowrap">\${inr(e.total)}\${(e.quote.onRequest || []).length ? ' <span class="sub">+</span>' : ''}</td>
+        <td><span class="tag t-\${e.status}">\${e.status}</span></td>
+        <td class="nowrap">\${followCell(e)}</td>
+      </tr>\`).join('');
+    tb.querySelectorAll('tr[data-id]').forEach(r => r.onclick = () => openDrawer(Number(r.dataset.id)));
     return;
   }
   tb.innerHTML = sorted(state.items).map(e => \`
@@ -311,12 +384,6 @@ function renderRows() {
     r.onclick = () => openDrawer(Number(r.dataset.id)));
 }
 
-document.querySelectorAll('th.sortable').forEach(th => th.onclick = () => {
-  const key = th.dataset.sort;
-  state.dir = state.sort === key && state.dir === 'desc' ? 'asc' : 'desc';
-  state.sort = key;
-  renderRows();
-});
 
 /* ---------- drawer ---------- */
 const drawer = document.getElementById('drawer');
@@ -340,7 +407,7 @@ function openDrawer(id) {
     return \`<button class="step \${cur?'cur '+s:''} \${done?'done':''}" data-set="\${s}">\${s}</button>\`;
   }).join('');
 
-  drawer.innerHTML = \`
+  drawer.innerHTML = state.mode === 'estimates' ? estimateDrawer(e, steps) : \`
     <div class="dhead">
       <div>
         <h2 class="display">\${esc(e.name)}</h2>
@@ -392,14 +459,77 @@ function openDrawer(id) {
   });
 
   document.getElementById('del').onclick = async () => {
-    if (!confirm('Delete this enquiry permanently? This cannot be undone.')) return;
-    const res = await fetch('/api/admin/enquiries/' + e.id, { method:'DELETE' });
+    if (!confirm('Delete this ' + (state.mode === 'estimates' ? 'estimate' : 'enquiry') + ' permanently? This cannot be undone.')) return;
+    const res = await fetch('/api/admin/' + state.mode + '/' + e.id, { method:'DELETE' });
     if (res.ok) { closeDrawer(); load(); } else alert('Could not delete (' + res.status + ').');
   };
 }
 
+function estimateDrawer(e, steps) {
+  const qt = e.quote || {};
+  const o = e.options || {};
+  const lines = (qt.lines || []).map(l =>
+    '<li><span>' + esc(l.label) + '</span><span class="amt">' + (l.amount ? inr(l.amount) : esc(l.note || '—')) + '</span></li>').join('')
+    + (qt.onRequest || []).map(x => '<li><span>' + esc(x) + '</span><span class="amt">on request</span></li>').join('')
+    + '<li class="tot"><span>Estimate</span><span class="amt">' + inr(e.total) + '</span></li>';
+  const optText = [
+    'Pages: ' + esc(o.pages), 'Items: ' + esc(o.items), 'Language: ' + (o.language === 'two' ? 'two' : 'English'),
+    'Upload by me: ' + (o.upload === 'you' ? 'yes' : 'no'), 'Domain setup: ' + (o.domain === 'setup' ? 'yes' : 'no'),
+    'Speed: ' + esc(o.speed),
+  ].join(' · ');
+  const reply = encodeURIComponent('Hi ' + String(e.name).split(' ')[0] + ', thanks for sending your website estimate (EST-' + e.id + '). ');
+  return \`
+    <div class="dhead">
+      <div>
+        <h2 class="display">\${esc(e.name)}</h2>
+        <div class="sub" style="margin-top:4px">
+          <a href="tel:\${esc(e.phone)}">\${esc(e.phone)}</a>
+          \${e.business ? ' · ' + esc(e.business) : ''} · EST-\${e.id}
+        </div>
+      </div>
+      <button class="close" id="x" aria-label="Close">×</button>
+    </div>
+    <div class="dbody">
+      <label class="f">Status</label>
+      <div class="stepper">\${steps}</div>
+      <button class="step" data-set="archived" style="max-width:110px;margin-bottom:4px">archived</button>
+
+      <dl class="grid">
+        <div><dt>Business type</dt><dd>\${esc(e.business_type || '—')}</dd></div>
+        <div><dt>Package</dt><dd class="pkg">\${esc(e.package)}</dd></div>
+        <div><dt>Delivery</dt><dd>\${esc(qt.delivery || '—')}</dd></div>
+        <div><dt>Received</dt><dd>\${fmt(e.created_at)}</dd></div>
+      </dl>
+
+      <label class="f">Price breakdown (recalculated by the server)</label>
+      <ul class="lines">\${lines}</ul>
+
+      <label class="f">Features they picked</label>
+      <div class="chips">\${(qt.featureLabels || e.features || []).map(f => '<span class="chip">' + esc(f) + '</span>').join('') || '<span class="sub">none</span>'}</div>
+
+      <label class="f">Details</label>
+      <p class="sub" style="margin-bottom:20px">\${optText}</p>
+
+      <label class="f">In their words</label>
+      <div class="brief">\${esc(e.description || '—')}</div>
+
+      <label class="f" for="fu">Follow up on</label>
+      <input type="date" id="fu" value="\${e.follow_up_on || ''}" style="margin-bottom:16px">
+
+      <label class="f" for="nt">Private notes</label>
+      <textarea id="nt" rows="5" placeholder="Call notes, quote sent, next step…">\${esc(e.notes)}</textarea>
+
+      <div class="actions">
+        <button class="btn primary" id="save">Save</button>
+        <a class="btn" href="\${waLink(e.phone)}?text=\${reply}" target="_blank" rel="noopener">Reply on WhatsApp</a>
+        <button class="btn danger" id="del">Delete</button>
+        <span class="saved" id="saved">Saved</span>
+      </div>
+    </div>\`;
+}
+
 async function patch(id, body) {
-  const res = await fetch('/api/admin/enquiries/' + id, {
+  const res = await fetch('/api/admin/' + state.mode + '/' + id, {
     method:'PATCH', headers:{'content-type':'application/json'}, body: JSON.stringify(body) });
   if (!res.ok) { alert('Could not save (' + res.status + ').'); return; }
   const s = document.getElementById('saved');
@@ -414,6 +544,7 @@ document.getElementById('q').oninput = ev => {
   timer = setTimeout(() => { state.q = ev.target.value.trim(); load(); }, 250);
 };
 
+renderHead();
 load();
 </script>
 </body>

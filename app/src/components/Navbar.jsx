@@ -1,38 +1,42 @@
 import { useEffect, useState } from 'react';
+import Wordmark from './brand/Wordmark';
+import { CurrencySwitch } from './Currency';
 
 const links = [
-  { href: '#work', label: 'Work' },
   { href: '#services', label: 'Services' },
-  { href: '#tech', label: 'Tech' },
-  { href: '#process', label: 'Process' },
+  { href: '#work', label: 'Work' },
+  { href: '#system', label: 'How it works' },
+  { href: '#prices', label: 'Prices' },
   { href: '#about', label: 'About' },
   { href: '#faq', label: 'FAQ' },
 ];
 
-export default function Navbar() {
+/* Real pages. Shown in the pill on desktop after the sections, and in the menu. */
+const pageLinks = [
+  { href: '/packages', label: 'Packages', page: 'packages' },
+  { href: '/estimate', label: 'Estimate', page: 'estimate' },
+];
+
+export default function Navbar({ page = 'home' }) {
+  // On the home page the section links are in-page anchors (#work). On any
+  // other page they go back to the home page first (/#work).
+  const base = page === 'home' ? '' : '/';
+  const sectionLinks = links.map((l) => ({ ...l, href: `${base}${l.href}` }));
+  const menuLinks = [...sectionLinks, ...pageLinks];
+
   const [open, setOpen] = useState(false);
-  // Solid bar once the page has scrolled. The old transparent mix-blend-difference
-  // bar let section headings show through the logo ("Project index" under
-  // "Hardik Ajmeriya"); a real background keeps the nav readable on any section.
-  const [scrolled, setScrolled] = useState(false);
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
 
   // Lock body scroll while the mobile menu is open.
   useEffect(() => {
     document.body.style.overflow = open ? 'hidden' : '';
+    if (open) window.__lenis?.stop();
+    else window.__lenis?.start();
     return () => {
       document.body.style.overflow = '';
     };
   }, [open]);
 
-  // Escape closes the menu. Expected of anything that covers the screen, and
-  // without it a keyboard user who opened the menu had no way to dismiss it
-  // except finding the toggle again.
+  // Escape closes the menu.
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => {
@@ -44,95 +48,82 @@ export default function Navbar() {
 
   return (
     <>
-      <nav
-        className={`fixed inset-x-0 top-0 z-50 border-b text-ink transition-[background-color,border-color] duration-300 ${
-          scrolled || open ? 'border-line bg-paper' : 'border-transparent bg-transparent'
-        }`}
-      >
-        <div
-          className={`mx-auto flex max-w-shell items-center justify-between px-6 transition-[padding] duration-300 md:px-10 ${
-            scrolled ? 'py-4' : 'py-6'
-          }`}
-        >
-          <a href="#top" className="font-display text-[19px] font-extrabold tracking-[-0.03em]">
-            Hardik Ajmeriya
+      <header className="fixed inset-x-0 top-0 z-50 border-b border-rule bg-white/[.92] backdrop-blur-[10px]">
+        <div className="mx-auto flex max-w-[1200px] items-center gap-7 px-5 py-3.5 md:px-8">
+          <a href={page === 'home' ? '#top' : '/'} className="flex items-center">
+            <Wordmark className="text-[20px] md:text-[21px]" />
+            <span className="sr-only"> (Hardik Ajmeriya), home</span>
           </a>
 
-          <div className="hidden gap-9 md:flex">
-            {links.map((l) => (
-              <a key={l.href} href={l.href} className="text-[13px] font-medium tracking-[0.02em] transition-colors hover:text-accent">
+          <nav aria-label="Main" className="mx-auto hidden gap-1.5 rounded-xl bg-cream2 p-[5px] lg:flex">
+            {[...sectionLinks, pageLinks[0]].map((l) => (
+              <a
+                key={l.href}
+                href={l.href}
+                aria-current={l.page === page ? 'page' : undefined}
+                className={`rounded-lg px-3.5 py-2 text-sm transition-colors hover:bg-white ${
+                  l.page === page ? 'bg-white shadow-[0_2px_6px_-2px_rgba(0,0,0,.15)]' : ''
+                }`}
+              >
                 {l.label}
               </a>
             ))}
-          </div>
+          </nav>
 
-          <a href="#contact" className="hidden text-[13px] font-medium transition-colors hover:text-accent md:block">
+          <CurrencySwitch className="ml-auto hidden xl:inline-flex" />
+          <a href={`${base}#contact`} className="ml-auto hidden rounded-[10px] bg-coal px-[18px] py-3 font-display text-[13px] font-semibold text-white transition-colors hover:bg-black lg:ml-0 lg:inline-block">
             Start a project →
           </a>
 
-          {/* The visible bars stay 28x24, but the button itself is 44x44 —
-              the minimum comfortable touch target (WCAG 2.5.8 / Lighthouse
-              tap-target audit). -mr-2.5 keeps the bars optically aligned with
-              the edge despite the extra padding. */}
           <button
             type="button"
             aria-label={open ? 'Close menu' : 'Open menu'}
             aria-expanded={open}
             aria-controls="mobile-menu"
             onClick={() => setOpen((v) => !v)}
-            className="-mr-2.5 flex h-11 w-11 flex-col items-center justify-center gap-[5px] md:hidden"
+            className="ml-auto flex h-11 w-11 items-center justify-center rounded-xl border border-[#e4e2dc] bg-cream lg:hidden"
           >
-            <span
-              className={`block h-[1.5px] w-7 bg-ink transition-transform duration-300 ${
-                open ? 'translate-y-[6.5px] rotate-45' : ''
-              }`}
-            />
-            <span
-              className={`block h-[1.5px] w-7 bg-ink transition-opacity duration-300 ${
-                open ? 'opacity-0' : ''
-              }`}
-            />
-            <span
-              className={`block h-[1.5px] w-7 bg-ink transition-transform duration-300 ${
-                open ? '-translate-y-[6.5px] -rotate-45' : ''
-              }`}
-            />
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="#141414" strokeWidth="1.6" strokeLinecap="round">
+              {open ? <path d="M4 4l10 10M14 4L4 14" /> : <path d="M3 6h12M6 12h9" />}
+            </svg>
           </button>
         </div>
-      </nav>
+      </header>
 
       {/* Mobile menu */}
       <div
         id="mobile-menu"
-        className={`fixed inset-0 z-40 bg-paper transition-[opacity,visibility] duration-500 md:hidden ${
+        className={`fixed inset-0 z-40 bg-white pt-[76px] transition-[opacity,visibility] duration-300 lg:hidden ${
           open ? 'visible opacity-100' : 'invisible opacity-0'
         }`}
       >
-        <div className="flex h-full flex-col justify-center gap-2 px-8">
-          {links.map((l, i) => (
+        <nav aria-label="Mobile" data-lenis-prevent className="flex h-full flex-col gap-1 overflow-y-auto px-6 pb-10 pt-6">
+          {menuLinks.map((l, i) => (
             <a
               key={l.href}
               href={l.href}
+              aria-current={l.page === page ? 'page' : undefined}
               onClick={() => setOpen(false)}
-              style={{ transitionDelay: open ? `${100 + i * 60}ms` : '0ms' }}
-              className={`display text-[2.6rem] transition-all duration-500 ease-smooth ${
-                open ? 'translate-y-0 opacity-100' : 'translate-y-5 opacity-0'
-              }`}
+              style={{ transitionDelay: open ? `${60 + i * 40}ms` : '0ms' }}
+              className={`border-b border-rule py-3.5 font-display text-[26px] transition-all duration-300 ${
+                i % 2 ? 'font-light' : 'font-bold'
+              } ${open ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'}`}
             >
               {l.label}
             </a>
           ))}
+          <div className="mt-6 flex items-center justify-between">
+            <span className="text-sm text-[#5a5a5a]">Show prices in</span>
+            <CurrencySwitch />
+          </div>
           <a
-            href="#contact"
+            href={`${base}#contact`}
             onClick={() => setOpen(false)}
-            style={{ transitionDelay: open ? '400ms' : '0ms' }}
-            className={`display mt-4 text-[2.6rem] text-accent transition-all duration-500 ease-smooth ${
-              open ? 'translate-y-0 opacity-100' : 'translate-y-5 opacity-0'
-            }`}
+            className="mt-6 rounded-xl bg-sun p-4 text-center font-display text-base font-semibold"
           >
-            Contact
+            Get my free quote →
           </a>
-        </div>
+        </nav>
       </div>
     </>
   );

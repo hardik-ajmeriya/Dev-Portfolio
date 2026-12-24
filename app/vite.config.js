@@ -1,9 +1,60 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+const IMAGES_DIR = fileURLToPath(new URL('./public/images', import.meta.url));
+
+/**
+ * IMAGE VERSIONS
+ * ---------------------------------------------------------------
+ * `import versions from 'virtual:image-versions'` gives a map of every file
+ * in public/images to a short hash of its contents:
+ *
+ *   { 'forgeline-os.webp': '3f9c1a0b2e', 'forgeline-os-768w.webp': '…', … }
+ *
+ * src/lib/images.js appends it to image URLs (`?v=3f9c1a0b2e`). Because the
+ * URL now changes whenever the file's contents change, public/_headers can
+ * cache /images/* for a year: a returning visitor reuses every screenshot
+ * instead of re-downloading them daily, and a replaced screenshot still shows
+ * up at once because it has a new URL. Lighthouse flagged the old one-day
+ * cache as ~425 KB of avoidable repeat downloads.
+ *
+ * Image filenames stay exactly as they are, so projects.js and the optimise
+ * script do not change. Computed at build start; in dev, restart Vite after
+ * adding an image.
+ */
+function imageVersions() {
+  const ID = 'virtual:image-versions';
+  const RESOLVED = `\0${ID}`;
+  return {
+    name: 'image-versions',
+    resolveId(id) {
+      return id === ID ? RESOLVED : undefined;
+    },
+    load(id) {
+      if (id !== RESOLVED) return undefined;
+      const map = {};
+      for (const file of fs.readdirSync(IMAGES_DIR).sort()) {
+        const full = path.join(IMAGES_DIR, file);
+        if (!fs.statSync(full).isFile()) continue;
+        this.addWatchFile(full);
+        map[file] = crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex').slice(0, 10);
+      }
+      return `export default ${JSON.stringify(map)};`;
+    },
+  };
+}
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), imageVersions()],
+
+  // prerender.js reads the manifest to preload each page's chunk, then
+  // deletes it so it is never deployed.
+  build: { manifest: true },
 
   // Load .env from the REPO ROOT, not from app/.
   //

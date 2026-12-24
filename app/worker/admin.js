@@ -151,8 +151,64 @@ async function listEnquiries(url, env) {
   return json({ enquiries: results || [], counts: byStatus, total: results?.length || 0 });
 }
 
-/** PATCH /api/admin/enquiries/:id  { status?, notes?, follow_up_on? } */
-async function updateEnquiry(id, body, env) {
+/*
+ * The two tables the panel manages. A fixed map, never a caller-supplied
+ * name: the table name is interpolated into SQL below, so it must only ever
+ * be one of these literals.
+ */
+const TABLES = { enquiries: 'enquiries', estimates: 'estimates' };
+
+/** GET /api/admin/estimates?status=&q=&limit= */
+async function listEstimates(url, env) {
+  const status = url.searchParams.get('status');
+  const q = (url.searchParams.get('q') || '').trim();
+  const limit = Math.min(Number(url.searchParams.get('limit')) || 100, 500);
+
+  const where = [];
+  const binds = [];
+  if (status && VALID_STATUSES.includes(status)) {
+    where.push('status = ?');
+    binds.push(status);
+  }
+  if (q) {
+    where.push('(name LIKE ? OR phone LIKE ? OR business LIKE ? OR description LIKE ?)');
+    const term = `%${q}%`;
+    binds.push(term, term, term, term);
+  }
+
+  const sql =
+    `SELECT id, name, phone, business, business_type, description, features, options,
+            package, total, quote, status, notes, follow_up_on, created_at, updated_at, ip_country
+       FROM estimates` +
+    (where.length ? ` WHERE ${where.join(' AND ')}` : '') +
+    ` ORDER BY created_at DESC LIMIT ?`;
+  binds.push(limit);
+
+  const { results } = await env.DB.prepare(sql).bind(...binds).all();
+  const counts = await env.DB.prepare(`SELECT status, COUNT(*) AS n FROM estimates GROUP BY status`).all();
+  const byStatus = Object.fromEntries(VALID_STATUSES.map((s) => [s, 0]));
+  for (const row of counts.results || []) byStatus[row.status] = row.n;
+
+  // Stored as JSON text; parse here so the page never has to.
+  const parse = (v, fallback) => {
+    try {
+      return JSON.parse(v);
+    } catch {
+      return fallback;
+    }
+  };
+  const estimates = (results || []).map((r) => ({
+    ...r,
+    features: parse(r.features, []),
+    options: parse(r.options, {}),
+    quote: parse(r.quote, {}),
+  }));
+
+  return json({ estimates, counts: byStatus, total: estimates.length });
+}
+
+/** PATCH /api/admin/{enquiries|estimates}/:id  { status?, notes?, follow_up_on? } */
+async function updateRow(table, id, body, env) {
   const sets = [];
   const binds = [];
 
@@ -188,7 +244,7 @@ async function updateEnquiry(id, body, env) {
   // are interpolated; every user-supplied value goes through `binds`. Keep it
   // that way — never push a caller-controlled string into `sets`.
   const result = await env.DB.prepare(
-    `UPDATE enquiries SET ${sets.join(', ')} WHERE id = ?`
+    `UPDATE ${TABLES[table]} SET ${sets.join(', ')} WHERE id = ?`
   )
     .bind(...binds)
     .run();
@@ -197,9 +253,9 @@ async function updateEnquiry(id, body, env) {
   return json({ success: true });
 }
 
-/** DELETE /api/admin/enquiries/:id — for genuine erasure requests. */
-async function deleteEnquiry(id, env) {
-  const result = await env.DB.prepare('DELETE FROM enquiries WHERE id = ?').bind(id).run();
+/** DELETE /api/admin/{enquiries|estimates}/:id — for genuine erasure requests. */
+async function deleteRow(table, id, env) {
+  const result = await env.DB.prepare(`DELETE FROM ${TABLES[table]} WHERE id = ?`).bind(id).run();
   if (!result.meta?.changes) return json({ error: 'Not found.' }, 404);
   return json({ success: true });
 }
@@ -261,15 +317,20 @@ export async function handleAdminApi(request, env, url) {
       return await exportCsv(env);
     }
 
-    const match = path.match(/^enquiries\/(\d+)$/);
+    if (path === 'estimates' && request.method === 'GET') {
+      return await listEstimates(url, env);
+    }
+
+    const match = path.match(/^(enquiries|estimates)\/(\d+)$/);
     if (match) {
-      const id = Number(match[1]);
+      const table = match[1];
+      const id = Number(match[2]);
       if (request.method === 'PATCH') {
         const body = await request.json().catch(() => ({}));
-        return await updateEnquiry(id, body, env);
+        return await updateRow(table, id, body, env);
       }
       if (request.method === 'DELETE') {
-        return await deleteEnquiry(id, env);
+        return await deleteRow(table, id, env);
       }
     }
 

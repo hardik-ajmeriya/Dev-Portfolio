@@ -19,10 +19,19 @@ export default {
         accent2Text: '#007a5c',
         /* Mockup browser chrome. The old #9a9aa2 was 2.45:1 on #f0f0ed. */
         chrome: '#6e6e77',
+        /* Flow-line redesign palette */
+        sun: '#FFC21A',
+        coal: '#141414',
+        cream: '#faf9f6',
+        cream2: '#f5f4f0',
+        rule: '#eeece6',
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
-        display: ['"Bricolage Grotesque"', 'Inter', 'sans-serif'],
+        /* Flow-line redesign: Heebo for text, Poppins for headings and the
+         * logo, Caveat for the handwritten notes. */
+        sans: ['Heebo', 'system-ui', 'sans-serif'],
+        display: ['Poppins', 'Heebo', 'sans-serif'],
+        hand: ['Caveat', 'cursive'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },
       maxWidth: {
@@ -34,7 +43,9 @@ export default {
       animation: {
         spin: 'spin 1s linear infinite',
         tick: 'tick 34s linear infinite',
-        pulseDot: 'pulseDot 2.2s infinite',
+        /* No pulseDot here any more: `animate-pulseDot` is defined in
+         * index.css, where it can use a ::after ring on transform and opacity
+         * instead of animating box-shadow on the main thread. */
         cellIn: 'cellIn .5s cubic-bezier(.16,1,.3,1) both',
         popIn: 'popIn .5s cubic-bezier(.16,1,.3,1) both',
         checkDraw: 'checkDraw .6s cubic-bezier(.16,1,.3,1) .15s both',
@@ -45,14 +56,13 @@ export default {
          * because a progress bar that eases is lying about the time left. */
         thumbProgress: 'thumbProgress 5s linear',
         captionIn: 'captionIn .45s cubic-bezier(.16,1,.3,1) both',
+        /* Cost estimator (/estimate): the result card's arrival. */
+        sparkle: 'sparkle .9s cubic-bezier(.16,1,.3,1) both',
+        stepIn: 'stepIn .5s cubic-bezier(.16,1,.3,1) both',
       },
       keyframes: {
         tick: {
           to: { transform: 'translateX(-50%)' },
-        },
-        pulseDot: {
-          '70%': { boxShadow: '0 0 0 12px rgba(0,212,160,0)' },
-          '100%': { boxShadow: '0 0 0 0 rgba(0,212,160,0)' },
         },
         cellIn: {
           from: { opacity: '0', transform: 'translateY(14px)' },
@@ -71,6 +81,15 @@ export default {
         },
         captionIn: {
           from: { opacity: '0', transform: 'translateY(4px)' },
+          to: { opacity: '1', transform: 'none' },
+        },
+        sparkle: {
+          '0%': { opacity: '0', transform: 'translate(-50%,-50%) scale(0) rotate(0deg)' },
+          '40%': { opacity: '1' },
+          '100%': { opacity: '0', transform: 'translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1) rotate(var(--r))' },
+        },
+        stepIn: {
+          from: { opacity: '0', transform: 'translateX(var(--from, 16px))' },
           to: { opacity: '1', transform: 'none' },
         },
       },

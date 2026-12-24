@@ -33,7 +33,9 @@
  *
  *           Before adding files, run them through:
  *               python scripts/optimise-images.py
- *           A raw 2 MB PNG screenshot becomes a ~70 KB webp. Four projects
+ *           A raw 2 MB PNG screenshot becomes a ~70 KB webp, plus 768, 320 and
+ *           160px copies the page uses on phones and in thumbnails (list
+ *           only the main file here — the copies are found automatically). Four projects
  *           with four raw PNGs each would put 30 MB back into the deploy —
  *           which is exactly how this repo ended up shipping 29 MB of unused
  *           images once before.
@@ -52,6 +54,31 @@
  */
 
 export const projects = [
+  {
+    id: 'parda-studio',
+    featured: true,
+    category: 'Full-stack',
+    title: 'Parda Studio — Made-to-Measure Curtains with an AI Stylist',
+    description:
+      'A complete system for a made-to-measure curtain business. Customers pick real fabrics, enter their window size and see a line-by-line quote (fabric, stitching, lining, track, fitting) in seconds, and an AI stylist suggests three fabrics for their room in English, Gujarati or Hindi. Behind it, an admin for the shop: leads with an AI summary and suggested reply, a quote builder that turns measured sizes into the final price and PDF, and an order board from advance to fitted. A portfolio demo with sample data.',
+    images: [
+      { src: '/images/parda-studio.webp', caption: 'Home with instant price' },
+      { src: '/images/parda-studio-design.webp', caption: 'Design and quote studio' },
+      { src: '/images/parda-studio-fabrics.webp', caption: 'Fabric shop with filters' },
+      { src: '/images/parda-studio-fabric.webp', caption: 'Fabric page in three languages' },
+      { src: '/images/parda-studio-quote.webp', caption: 'Line-by-line quotation' },
+      { src: '/images/parda-studio-leads.webp', caption: 'Admin leads with AI summary' },
+      { src: '/images/parda-studio-quote-builder.webp', caption: 'Quote builder after measuring' },
+      { src: '/images/parda-studio-orders.webp', caption: 'Order board and weekly insights' },
+      { src: '/images/parda-studio-mobile.webp', caption: 'Mobile website' },
+      { src: '/images/parda-studio-mobile-admin.webp', caption: 'Mobile admin' },
+    ],
+    browser: 'parda-studio.vercel.app',
+    tech: ['React', 'TypeScript', 'Node.js', 'Express', 'MongoDB', 'Claude API', 'PDFKit'],
+    githubUrl: 'https://github.com/hardik-ajmeriya/parda-studio',
+    liveUrl: 'https://parda-studio.vercel.app/',
+    status: 'Completed',
+  },
   {
     id: 'forgeline-os',
     featured: true,
@@ -76,7 +103,7 @@ export const projects = [
   },
   {
     id: 'northfold',
-    featured: true,
+    featured: false,
     category: 'Websites',
     title: 'Northfold — Architecture Studio Website',
     description:
@@ -242,7 +269,7 @@ export const projects = [
 ];
 
 export const stats = [
-  { value: 12, suffix: '', label: 'Projects built end-to-end' },
+  { value: 13, suffix: '', label: 'Projects built end-to-end' },
   { value: 18, suffix: '+', label: 'CI/CD pipelines configured' },
   { value: 20, suffix: '+', label: 'Tools & services used' },
   { value: null, display: '<24h', label: 'Typical reply time' },

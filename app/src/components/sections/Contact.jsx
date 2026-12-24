@@ -1,8 +1,7 @@
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { yupResolver } from '@hookform/resolvers/yup';
-import * as yup from 'yup';
 import { useRevealGroup } from '../../hooks/useReveal';
+import { validateEnquiry } from '../../lib/validateEnquiry';
 import Magnetic from '../Magnetic';
 import { Field, TextInput, Select, SubmitButton } from '../form/FormControls';
 import RichTextArea from '../form/RichTextArea';
@@ -63,30 +62,6 @@ const COOLDOWN_SECONDS = 45;
 /** Nobody legitimately completes this form faster than this. */
 const MIN_FILL_SECONDS = 3;
 
-const schema = yup.object({
-  name: yup
-    .string()
-    .trim()
-    .required('Please enter your full name.')
-    .min(2, 'Please enter your full name.'),
-  email: yup
-    .string()
-    .trim()
-    .required('Please enter a valid business email.')
-    .email('Please enter a valid business email.'),
-  company: yup.string().trim(),
-  projectType: yup.string().required('Please select a project type.'),
-  budget: yup.string().required('Please select an estimated budget.'),
-  timeline: yup.string().required('Please select a project timeline.'),
-  message: yup
-    .string()
-    .trim()
-    .required('Please describe your project.')
-    .min(30, 'Project overview must contain at least 30 characters.'),
-  // Honeypot — must be declared or yupResolver strips it before submit.
-  botcheck: yup.string(),
-});
-
 /** Animated confirmation shown in place of the form after a successful send. */
 function SuccessPanel({ onReset }) {
   return (
@@ -129,7 +104,7 @@ function SuccessPanel({ onReset }) {
   );
 }
 
-export default function Contact() {
+export default function Contact({ id = 'contact' }) {
   const groupRef = useRevealGroup();
   const [submitting, setSubmitting] = useState(false);
   const [succeeded, setSucceeded] = useState(false);
@@ -145,7 +120,7 @@ export default function Contact() {
     reset,
     watch,
     setValue,
-  } = useForm({ resolver: yupResolver(schema), mode: 'onBlur' });
+  } = useForm({ resolver: validateEnquiry, mode: 'onBlur' });
 
   // Watched so the toolbar and character counter re-render as the
   // Project Overview changes, including edits the toolbar makes itself.
@@ -258,16 +233,16 @@ export default function Contact() {
   };
 
   return (
-    <section id="contact" ref={groupRef} className="border-t border-line">
+    <section id={id} ref={groupRef} className="border-t border-line">
       <div className="shell">
         <div className="grid grid-cols-1 gap-14 py-32 lg:grid-cols-[0.85fr_1.15fr] lg:gap-20">
           {/* ---------------- Left: pitch and direct details ---------------- */}
           <div className="rv lg:sticky lg:top-32 lg:self-start">
-            <div className="sec-num">07 / CONTACT</div>
-            <h2 className="display mt-4 text-[clamp(2.8rem,6.5vw,5.5rem)]">
-              Let&rsquo;s build
+            <div className="sec-num">PROJECT FORM</div>
+            <h2 className="mt-4 font-display text-[clamp(2.2rem,5vw,3.4rem)] leading-[1.08] tracking-[-0.02em]">
+              <span className="font-light">Prefer email?</span>
               <br />
-              something.
+              <span className="font-bold">Tell me about it.</span>
             </h2>
 
             <p className="mt-8 max-w-[400px] text-[17px] leading-[1.65] text-muted">
@@ -365,6 +340,11 @@ export default function Contact() {
                       className="pill no-underline transition duration-300 hover:border-ink hover:text-ink"
                     >
                       {intent.label}
+                      {/* "Start a project" also names the hero button, which
+                          goes to the form. Read aloud, two links with the same
+                          name and different destinations are indistinguishable;
+                          this suffix tells them apart without changing the pill. */}
+                      <span className="sr-only"> on WhatsApp</span>
                     </a>
                   ))}
                 </dd>
@@ -382,7 +362,7 @@ export default function Contact() {
                 <dt className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted">
                   Location
                 </dt>
-                <dd className="mt-1.5 text-lg">Rajkot, Gujarat, India</dd>
+                <dd className="mt-1.5 text-lg">Remote · India time (UTC+5:30)</dd>
                 <dd className="text-[13px] text-muted">Available worldwide</dd>
               </div>
             </dl>

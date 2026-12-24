@@ -109,3 +109,6 @@ site-shots/
 # Archives made for staging or backup. app-src.tgz once bundled .dev.vars
 # (local secrets), so keep every archive out of git.
 *.tgz
+
+# Local backups and test copies from the flow-line redesign (not for the repo)
+design/backup-before-flowline/

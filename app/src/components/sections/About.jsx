@@ -1,4 +1,5 @@
 import { useRevealGroup } from '../../hooks/useReveal';
+import { imgSrc } from '../../lib/images';
 
 export default function About() {
   const groupRef = useRevealGroup();
@@ -9,7 +10,7 @@ export default function About() {
         <div className="grid grid-cols-1 items-center gap-11 py-32 lg:grid-cols-[0.6fr_1.4fr] lg:gap-20">
           <div className="rv">
             <img
-              src="/images/Me.webp"
+              src={imgSrc('/images/Me.webp')}
               alt="Hardik Ajmeriya, full-stack developer and cloud engineer"
               loading="lazy"
               decoding="async"

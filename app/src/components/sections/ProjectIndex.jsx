@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { projectImages } from '../../data/projects';
+import { imgSrc, imgSrcSet, SIZES } from '../../lib/images';
 
 const FILTERS = ['All', 'Websites', 'Full-stack', 'DevOps'];
 
@@ -56,7 +57,7 @@ function HoverPreview({ project, visible }) {
                   }`}
     >
       {img ? (
-        <img src={img.src} alt="" width={1536} height={1024} className="block aspect-[3/2] w-full object-cover object-top" />
+        <img src={imgSrc(img.src)} srcSet={imgSrcSet(img.src)} sizes={SIZES.preview} alt="" width={1536} height={1024} className="block aspect-[3/2] w-full object-cover object-top" />
       ) : null}
     </div>
   );
@@ -186,7 +187,9 @@ export default function ProjectIndex({ items, startAt = 1 }) {
                   <div className="grid gap-8 pb-10 pt-2 lg:grid-cols-[1.2fr_1fr] lg:gap-14">
                     {img ? (
                       <img
-                        src={img.src}
+                        src={imgSrc(img.src)}
+                        srcSet={imgSrcSet(img.src)}
+                        sizes={SIZES.panel}
                         alt={img.caption ? `${p.title} — ${img.caption}` : `${p.title} — project screenshot`}
                         loading="lazy"
                         decoding="async"

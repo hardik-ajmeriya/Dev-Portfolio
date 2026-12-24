@@ -188,7 +188,57 @@ check('BLOCKER', 'No fake structured data', () => {
   return found.length === 0 || `markup for things that do not exist: ${found.join(', ')}`;
 });
 
+check('BLOCKER', '/packages is prerendered with its own head', () => {
+  const file = path.join(DIST, 'packages.html');
+  if (!exists(file)) return 'dist/packages.html missing';
+  const p = read(file);
+  const problems = [];
+  if (!p.includes('<link rel="canonical" href="https://hardikajmeriya.com/packages" />')) problems.push('canonical');
+  if (!p.includes('<meta property="og:url" content="https://hardikajmeriya.com/packages" />')) problems.push('og:url');
+  if (!/<title>Website Packages/.test(p)) problems.push('title');
+  if ((p.match(/<h1[\s>]/g) || []).length !== 1) problems.push('not exactly one h1');
+  if (!p.includes('"@type":"Service"')) problems.push('Service schema');
+  if (!read(path.join(DIST, 'sitemap.xml')).includes('https://hardikajmeriya.com/packages')) problems.push('not in sitemap');
+  return problems.length === 0 || `wrong or missing: ${problems.join(', ')}`;
+});
+
+check('BLOCKER', '/estimate is prerendered with its own head', () => {
+  const file = path.join(DIST, 'estimate.html');
+  if (!exists(file)) return 'dist/estimate.html missing';
+  const p = read(file);
+  const problems = [];
+  if (!p.includes('<link rel="canonical" href="https://hardikajmeriya.com/estimate" />')) problems.push('canonical');
+  if ((p.match(/<h1[\s>]/g) || []).length !== 1) problems.push('not exactly one h1');
+  if (!p.includes('"@type":"WebApplication"')) problems.push('WebApplication schema');
+  if (!read(path.join(DIST, 'sitemap.xml')).includes('https://hardikajmeriya.com/estimate')) problems.push('not in sitemap');
+  if (!exists(path.join(APP, 'migrations', '0003_create_estimates.sql'))) problems.push('estimates migration');
+  return problems.length === 0 || `wrong or missing: ${problems.join(', ')}`;
+});
+
+check('BLOCKER', 'Every /images/ URL on the page is versioned (?v=hash)', () => {
+  // public/_headers caches /images/* for a year. That is only safe because
+  // src/lib/images.js appends a content hash; a bare "/images/foo.webp"
+  // would leave returning visitors on the old file for a year after it
+  // changes. Use imgSrc()/imgSrcSet() for every <img>.
+  const pages = [html, exists(path.join(DIST, 'packages.html')) ? read(path.join(DIST, 'packages.html')) : ''].join('\n');
+  const urls = [...pages.matchAll(/(?:src|srcset)="([^"]*)"/g)]
+    .flatMap((m) => m[1].split(',').map((u) => u.trim().split(/\s+/)[0]))
+    .filter((u) => u.startsWith('/images/'));
+  const bare = [...new Set(urls.filter((u) => !/\?v=[0-9a-f]{10}$/.test(u)))];
+  return bare.length === 0 || `unversioned: ${bare.join(', ')}`;
+});
+
 // ------------------------------------------------------------------- WARN
+
+check('WARN', 'Packages PDF exists and is newer than the package prices', () => {
+  const pdf = path.join(APP, 'public', 'packages.pdf');
+  if (!exists(pdf)) return 'app/public/packages.pdf missing — the Download PDF button 404s';
+  const data = path.join(APP, 'src', 'data', 'packagesData.js');
+  // A rough check (git checkouts reset modification times), but it catches
+  // the common case: prices edited today, PDF not rebuilt.
+  return fs.statSync(pdf).mtimeMs >= fs.statSync(data).mtimeMs - 60_000 ||
+    'packagesData.js changed after the PDF was built — run `npm run build` in scripts/packages-pdf';
+});
 
 check('WARN', 'All liveUrl fields filled', () => {
   const urls = [...projects.matchAll(/liveUrl:\s*'([^']*)'/g)].map((m) => m[1]);
@@ -238,11 +288,14 @@ check('WARN', 'No unreferenced images in the deploy', () => {
   const imgDir = path.join(DIST, 'images');
   if (!exists(imgDir)) return true;
   const referenced = new Set();
-  for (const f of ['index.html', '404.html', 'llms.txt', 'sitemap.xml']) {
+  for (const f of ['index.html', 'packages.html', 'estimate.html', '404.html', 'llms.txt', 'sitemap.xml']) {
     const p = path.join(DIST, f);
     if (exists(p)) for (const m of read(p).matchAll(/\/images\/([A-Za-z0-9_.-]+)/g)) referenced.add(m[1]);
   }
-  const orphans = fs.readdirSync(imgDir).filter((f) => !referenced.has(f));
+  // A 768/320/160w copy belongs to its full-size file: if the page lists the
+  // original anywhere (even only in the structured data), its copies count.
+  const baseOf = (f) => f.replace(/-(768|320|160)w(\.webp)$/, '$2');
+  const orphans = fs.readdirSync(imgDir).filter((f) => !referenced.has(f) && !referenced.has(baseOf(f)));
   return orphans.length === 0 || `unused: ${orphans.join(', ')}`;
 });
 

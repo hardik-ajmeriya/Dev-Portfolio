@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { projects, projectImages } from '../../data/projects';
 import { useRevealGroup } from '../../hooks/useReveal';
+import { imgSrc, imgSrcSet, SIZES } from '../../lib/images';
 import Magnetic from '../Magnetic';
 import ProjectIndex from './ProjectIndex';
 
@@ -74,13 +75,48 @@ function useGallery(count) {
     return () => io.disconnect();
   }, []);
 
+  /*
+   * Which shots are allowed to load (see Shots). The visible one and the next
+   * start out eligible; the rest wait, so a phone that never scrolls this far
+   * never pays for them.
+   */
+  const [warm, setWarm] = useState(() => new Set(count > 1 ? [0, 1] : [0]));
+  const warmUp = useCallback(
+    (...indices) =>
+      setWarm((prev) => {
+        if (indices.every((i) => prev.has(i))) return prev;
+        const next = new Set(prev);
+        indices.forEach((i) => next.add(i));
+        return next;
+      }),
+    []
+  );
+
+  // Stay one shot ahead of autoplay, so each image has five seconds to arrive
+  // before its turn.
+  useEffect(() => {
+    if (count > 1) warmUp((active + 1) % count);
+  }, [active, count, warmUp]);
+
+  // Once the card has actually been looked at for a moment, fetch the rest in
+  // the background so a click on any thumbnail swaps at once. Gating it on
+  // visibility keeps them out of the initial page load entirely.
+  useEffect(() => {
+    if (!onScreen || count < 3) return undefined;
+    const t = setTimeout(() => warmUp(...Array.from({ length: count }, (_, i) => i)), 1200);
+    return () => clearTimeout(t);
+  }, [onScreen, count, warmUp]);
+
   return {
     rootRef,
     active,
     paused,
+    warm,
+    warmUp,
     autoplay: count > 1 && !takenOver && !reduced && onScreen,
     advance: () => setActive((i) => (i + 1) % count),
     select: (i) => {
+      warmUp(i, (i + 1) % count); // same render as the switch, so it starts loading now
       setActive(i);
       setTakenOver(true);
     },
@@ -101,20 +137,29 @@ function useGallery(count) {
  * current one faded up over the rest.
  *
  * Every shot is in the DOM rather than swapped into a single <img>, because
- * a crossfade needs both frames on screen at once, and because the browser
- * has already downloaded all of them for the thumbnail strip below — the
- * strip points at these same files. The wrapper owns the 3:2 box, so the
- * stack reserves its space before any file arrives and nothing shifts.
+ * a crossfade needs both frames on screen at once. The wrapper owns the 3:2
+ * box, so the stack reserves its space before any file arrives and nothing
+ * shifts.
+ *
+ * But a shot only gets a src once it is "warm" (see useGallery). Stacked in
+ * one place, all seven would otherwise count as near the viewport together,
+ * so lazy-loading fetched every one of them the moment the card came within
+ * range. Lighthouse caught a phone downloading eleven full-size screenshots,
+ * about 1 MB, for galleries below the fold. Each shot also has a srcset, so
+ * the file is sized to the frame — 768px on a phone rather than 1536px.
  */
-function Shots({ images, active, title, className = '' }) {
+function Shots({ images, active, warm, title, className = '' }) {
   return (
     <div className={`relative aspect-[3/2] w-full overflow-hidden bg-[#eee] ${className}`}>
       {images.map((img, i) => {
         const shown = i === active;
+        const load = warm.has(i);
         return (
           <img
             key={img.src}
-            src={img.src}
+            src={load ? imgSrc(img.src) : undefined}
+            srcSet={load ? imgSrcSet(img.src) : undefined}
+            sizes={load ? SIZES.frame : undefined}
             /* Only the visible shot carries a description. With all seven
                described, a screen reader would read out the whole set as if
                they were seven separate pictures on the page. */
@@ -150,7 +195,7 @@ function Shots({ images, active, title, className = '' }) {
  * div with an onClick would need every one of those rebuilt by hand and would
  * get at least one of them wrong.
  */
-function Thumbnails({ images, active, onSelect, title, autoplay, paused, onAdvance }) {
+function Thumbnails({ images, active, onSelect, onWarm, title, autoplay, paused, onAdvance }) {
   if (images.length < 2) return null;
 
   return (
@@ -163,6 +208,11 @@ function Thumbnails({ images, active, onSelect, title, autoplay, paused, onAdvan
             key={img.src}
             type="button"
             onClick={() => onSelect(i)}
+            /* Start fetching the full shot the moment the pointer, a finger
+               or keyboard focus lands, so it is usually there by the click. */
+            onPointerEnter={() => onWarm(i)}
+            onPointerDown={() => onWarm(i)}
+            onFocus={() => onWarm(i)}
             aria-current={isActive ? 'true' : undefined}
             aria-label={isActive ? `${label} — currently shown` : `Show ${label}`}
             /* w-[78px] gives a 78x52 target: comfortably over the 44px
@@ -174,8 +224,13 @@ function Thumbnails({ images, active, onSelect, title, autoplay, paused, onAdvan
                             : 'border-line opacity-55 hover:border-ink/40 hover:opacity-100'
                         }`}
           >
+            {/* 78px wide, so the srcset picks the 160px copy (320px on 3x
+                screens) rather than the 1536px original the thumbnails used
+                to download. */}
             <img
-              src={img.src}
+              src={imgSrc(img.src)}
+              srcSet={imgSrcSet(img.src)}
+              sizes={SIZES.thumb}
               alt=""
               loading="lazy"
               decoding="async"
@@ -249,6 +304,7 @@ function PresentationShot({ images, title }) {
       <Shots
         images={images}
         active={g.active}
+        warm={g.warm}
         title={title}
         className="rounded-xl transition-transform duration-700 ease-smooth hover:-translate-y-2"
       />
@@ -257,6 +313,7 @@ function PresentationShot({ images, title }) {
         images={images}
         active={g.active}
         onSelect={g.select}
+        onWarm={g.warmUp}
         title={title}
         autoplay={g.autoplay}
         paused={g.paused}
@@ -373,7 +430,7 @@ function TiltWindow({ images, browser, title }) {
               strip off the bottom of every screenshot.
               It is also why every screenshot in a set must share this ratio:
               a mismatched one would make the frame resize as it crossfades. */}
-          <Shots images={images} active={g.active} title={title} />
+          <Shots images={images} active={g.active} warm={g.warm} title={title} />
         </div>
       </div>
 
@@ -385,6 +442,7 @@ function TiltWindow({ images, browser, title }) {
         images={images}
         active={g.active}
         onSelect={g.select}
+        onWarm={g.warmUp}
         title={title}
         autoplay={g.autoplay}
         paused={g.paused}
