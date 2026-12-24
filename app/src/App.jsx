@@ -29,7 +29,7 @@ export default function App({ path = '/', Page }) {
 
   return (
     <CurrencyProvider>
-    <div className={`flex min-h-screen flex-col ${page === 'estimate' ? 'bg-paper' : 'bg-white'}`}>
+    <div className={`flex min-h-screen flex-col bg-white`}>
       {/* First thing in the tab order: lets a keyboard or screen-reader user
           jump the navigation instead of tabbing through it on every visit.
           WCAG 2.4.1. Invisible until focused. */}

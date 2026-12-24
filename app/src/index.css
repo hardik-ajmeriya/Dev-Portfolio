@@ -674,3 +674,50 @@ body {
     transform: translate3d(0, 36px, 0);
   }
 }
+
+/* Hero: rotating word and project progress bar (components/home/Hero.jsx) */
+.word-in {
+  animation: wordIn 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes wordIn {
+  from { opacity: 0; transform: translateY(70%); }
+  to { opacity: 1; transform: none; }
+}
+.slide-progress {
+  animation-name: slideProgress;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+@keyframes slideProgress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .word-in,
+  .slide-progress {
+    animation: none;
+  }
+}
+
+/* Estimate page (pages/Estimate.jsx): receipt lines print in, and the hero
+   calculator's tape feeds up once. */
+.receipt-line {
+  animation: receiptIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes receiptIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+.tape-roll {
+  animation: tapeRoll 1.6s cubic-bezier(0.16, 1, 0.3, 1) 0.5s both;
+}
+@keyframes tapeRoll {
+  from { transform: translateY(110px); }
+  to { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .receipt-line,
+  .tape-roll {
+    animation: none;
+  }
+}

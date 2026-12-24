@@ -103,9 +103,9 @@ export const KEYWORD_RULES = [
 ];
 
 export const EXAMPLES = [
-  'I make curtains to order. Customers enter their window size, see a price, and send the order on WhatsApp. I want to manage it in Gujarati.',
+  'I make curtains to order. Customers enter their window size, see a price, and send the order on WhatsApp. I want to manage it myself.',
   'Home bakery. A menu with photos, customers design their cake and pay an advance online. I want to add new cakes myself.',
-  'Gym in Rajkot. Members book slots, renew memberships and get reminders.',
+  'Gym or fitness studio. Members book slots, renew memberships and get reminders.',
 ];
 
 /** Step 4 questions. `value` is what the engine reads. */
